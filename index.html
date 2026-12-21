@@ -55,7 +55,9 @@
   .mini-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
   .mini-liste li { display: flex; gap: 8px; font-size: 14px; line-height: 1.3; }
   .mini-liste .saat { color: var(--soluk); font-variant-numeric: tabular-nums; flex: 0 0 42px; }
-  .mini-liste .ad { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini-liste .ad { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; } /* taşma düzeltmesi */
+  .mini-liste li, .gun-kart, .yemek { min-width: 0; }
+  .yemek { overflow-wrap: anywhere; }
 
   /* ---------- GÜN EKRANI: 6 ÖĞÜN ---------- */
   .ogunler { display: grid; gap: 12px; max-width: 760px; }
