@@ -4784,7 +4784,49 @@ function gunSirasi(t) { return (t.getDay() + 6) % 7; } // 0=Pzt ... 5=Cmt, 6=Paz
 function ogundekiTarif(tarih, ogunAnahtari) {
   const gunPlani = plan[tarihAnahtari(tarih)];
   if (gunPlani && gunPlani[ogunAnahtari]) return gunPlani[ogunAnahtari].tarif;
-  return kimlikYap(ORNEK_HAFTA[ogunAnahtari][gunSirasi(tarih)]);
+  return siradakiTarif(tarih, ogunAnahtari);
+}
+
+/* SIRALI MENÜ: her öğünün kendi tarif sırası var. Sıradaki tarif her gün bir ilerler,
+   o öğünün tarifleri bitmeden hiçbiri tekrar gelmez. Bitince baştan başlar.
+   Sıraya yalnızca hazır tarifler girer (senin yapıştırdıkların girmez), böylece
+   yeni tarif yapıştırınca alışveriş yaptığın haftanın menüsü değişmez. */
+const SIRA_BASI = Date.UTC(2026, 11, 21);      // 21 Aralık 2026 Pazartesi = 1. gün
+let siraOnbellek = null;
+
+// Addan hep aynı "karışık" sayıyı üretir: sıra karışık görünür ama her açılışta aynı kalır
+function karma(metin) {
+  let n = 2166136261;
+  for (const h of metin) n = Math.imul(n ^ h.charCodeAt(0), 16777619) >>> 0;
+  return n;
+}
+function siraKur() {
+  const havuz = {};
+  OGUNLER.forEach(o => havuz[o.anahtar] = []);
+  for (const id in HAZIR) {                     // her tarif yalnızca BİR öğünün sırasına girer
+    const t = HAZIR[id];
+    let ogun;
+    if (icecekMi(t)) ogun = kimlikYap(t.ogun).includes("gece") ? "gece" : "kahvalti";
+    else {
+      const ornek = Object.keys(ORNEK_HAFTA).find(k => ORNEK_HAFTA[k].some(ad => kimlikYap(ad) === id));
+      ogun = ornek || (OGUNLER.find(o => o.anahtar !== "kahvalti" && ogunUygun(t, o.anahtar)) || {}).anahtar;
+    }
+    if (ogun) havuz[ogun].push(id);
+  }
+  const makarnali = id => /makarna|eriste|noodle|spagetti|sehriye/.test(kimlikYap([HAZIR[id].ad].concat(HAZIR[id].malzemeler.map(m => m.ad)).join(" ")));
+  for (const k in havuz) {                      // makarnalı tarifleri sıraya eşit aralıkla dağıt
+    const sirali = havuz[k].sort((a, b) => karma(a) - karma(b));
+    const grup = [sirali.filter(makarnali), sirali.filter(id => !makarnali(id))];
+    havuz[k] = grup.flatMap(g => g.map((id, i) => ({ id, yer: (i + 0.5) / g.length })))
+                   .sort((a, b) => a.yer - b.yer).map(x => x.id);
+  }
+  return havuz;
+}
+function siradakiTarif(tarih, ogunAnahtari) {
+  siraOnbellek = siraOnbellek || siraKur();
+  const liste = siraOnbellek[ogunAnahtari];
+  const gun = Math.round((Date.UTC(tarih.getFullYear(), tarih.getMonth(), tarih.getDate()) - SIRA_BASI) / 86400000);
+  return liste[((gun % liste.length) + liste.length) % liste.length];
 }
 
 // Kimliği verilen tarifin adını güvenle döndürür (bulunamazsa uyarı yazar)
@@ -5198,7 +5240,7 @@ function secEkrani() {
       <h1>Yemek seç<small>${GUN_ADLARI[gunSirasi(durum.gun)]}, ${durum.gun.getDate()} ${AY_ADLARI[durum.gun.getMonth()]} · ${ogun.ad} ${ogun.saat}</small></h1>
     </div>
     <div class="tarif">`;
-  if (plan[gunKey] && plan[gunKey][durum.ogun]) html += `<button class="dugme geri-al" data-is="sec" data-tarif="">Örnek plandaki yemeğe dön</button>`;
+  if (plan[gunKey] && plan[gunKey][durum.ogun]) html += `<button class="dugme geri-al" data-is="sec" data-tarif="">Sıradaki yemeğe dön</button>`;
   html += aramaKutusu() + '<section class="kutu-bolum"><ul class="malz">';
   for (const id of idler) {
     const bilgi = [id === secili ? "✓ seçili" : "", ek[id] ? "eklediğin" : "", TARIFLER[id].ogun].filter(Boolean).join(" · ");
