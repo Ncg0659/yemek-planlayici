@@ -115,6 +115,17 @@
   .alisveris-satir.alindi .kare { background: var(--bugun); border-color: var(--bugun); }
   .alisveris-satir.alindi .m-ad, .alisveris-satir.alindi .m-miktar { text-decoration: line-through; color: var(--soluk); }
   .aciklama { font-size: 14px; color: var(--soluk); margin: 0; line-height: 1.4; }
+
+  /* ---------- YILDIZ VE NOT ---------- */
+  .kisi { padding: 12px 0; border-top: 1px solid var(--cizgi); display: grid; gap: 8px; }
+  .kisi input, .kisi textarea { width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid var(--cizgi);
+    border-radius: 12px; font: inherit; font-size: 17px; background: var(--zemin); color: var(--yazi); }
+  .kisi input { font-weight: 700; max-width: 260px; }
+  .kisi textarea { min-height: 76px; resize: vertical; line-height: 1.4; }
+  .kisi input:focus, .kisi textarea:focus { outline: 2px solid var(--vurgu); background: #fff; }
+  .yildizlar { display: flex; gap: 4px; }
+  .yildiz { width: 48px; height: 48px; padding: 0; font-size: 32px; line-height: 1; color: #CFC6B8; }
+  .yildiz.dolu { color: var(--alisveris); }
 </style>
 </head>
 <body>
@@ -994,8 +1005,12 @@ const ORNEK_HAFTA = {
      gunDuzen   -> SADECE o güne özel değişiklik:           { "2026-12-21": { ogunAnahtari: { tarif, malzemeler } } }
    Aşama 3'te dördüncü bir kayıt eklendi (diğer üçüne dokunmaz):
      alinan     -> alışveriş listesinde işaretlenenler:     { "haftanın pazartesisi": { "malzeme adı": "miktar yazısı" } }
+   Aşama 3.5'te iki kayıt daha eklendi (öncekilere dokunmaz):
+     puan       -> tarifin yıldız ve notları:  { "tarif-kimligi": { k1: { yildiz: 4, not: "..." }, k2: {...} } }
+     isim       -> iki kişinin adı:            { k1: "...", k2: "..." }
    ========================================================= */
-const ANAHTAR = { plan: "yemek-plan-v1", tarif: "yemek-tarif-duzen-v1", gun: "yemek-gun-duzen-v1", alinan: "yemek-alinan-v1" };
+const ANAHTAR = { plan: "yemek-plan-v1", tarif: "yemek-tarif-duzen-v1", gun: "yemek-gun-duzen-v1", alinan: "yemek-alinan-v1",
+                  puan: "yemek-puan-v1", isim: "yemek-isim-v1" };
 
 function oku(ad) {
   try {
@@ -1013,6 +1028,8 @@ let plan = oku("plan");
 let tarifDuzen = oku("tarif");
 let gunDuzen = oku("gun");
 let alinan = oku("alinan");
+let puan = oku("puan");
+let isim = oku("isim");
 
 /* =========================================================
    4) TARİH YARDIMCILARI
@@ -1163,6 +1180,41 @@ function alindiMi(haftaKey, satir) {
 }
 
 /* =========================================================
+   5d) YILDIZ VE NOT (kişi başı, tarife bağlı: tarif hangi gün açılırsa açılsın aynı görünür)
+   ========================================================= */
+const KISILER = [ { anahtar: "k1", varsayilan: "1. kişi" }, { anahtar: "k2", varsayilan: "2. kişi" } ];
+
+function puanOku(id, kisi) {
+  const p = (puan[id] && puan[id][kisi]) || {};
+  return { yildiz: Number(p.yildiz) || 0, not: String(p.not || "") };
+}
+function puanYaz(id, kisi, degisen) {
+  if (!puan[id]) puan[id] = {};
+  puan[id][kisi] = Object.assign(puanOku(id, kisi), degisen);
+  if (!yaz("puan", puan)) balonGoster("Kaydedilemedi: iPad hafızası kapalı olabilir");
+}
+function puanBolumu(id) {
+  let html = `<section class="kutu-bolum"><div class="bolum-bas"><h2>Puanımız</h2></div>
+    <p class="aciklama">Kendiliğinden kaydedilir. Seçili yıldıza tekrar dokunursan puan silinir.</p>`;
+  for (const k of KISILER) {
+    const p = puanOku(id, k.anahtar);
+    const ad = isim[k.anahtar] || "";
+    let yildizlar = "";
+    for (let n = 1; n <= 5; n++) {
+      yildizlar += `<button class="yildiz ${n <= p.yildiz ? "dolu" : ""}" data-is="yildiz" data-kisi="${k.anahtar}"
+        data-deger="${n}" aria-label="${n} yıldız" aria-pressed="${n === p.yildiz}">★</button>`;
+    }
+    html += `
+      <div class="kisi">
+        <input data-isim="${k.anahtar}" value="${guvenli(ad)}" placeholder="${k.varsayilan} (adını yaz)" aria-label="${k.varsayilan} adı" maxlength="20">
+        <div class="yildizlar">${yildizlar}</div>
+        <textarea data-not="${k.anahtar}" placeholder="Not (örn. tuzu az olsun)" aria-label="${k.varsayilan} notu">${guvenli(p.not)}</textarea>
+      </div>`;
+  }
+  return html + "</section>";
+}
+
+/* =========================================================
    6) EKRAN DURUMU: hangi ekrandayız, hangi hafta/gün seçili
    ========================================================= */
 const durum = {
@@ -1301,6 +1353,7 @@ function tarifEkrani() {
   html += '<section class="kutu-bolum"><div class="bolum-bas"><h2>Yapılışı</h2></div><ol class="adimlar">';
   tarif.yapilis.forEach(function (a) { html += "<li>" + guvenli(a) + "</li>"; });
   html += "</ol></section>";
+  if (!durum.duzen) html += puanBolumu(id);
 
   if (durum.duzen) {
     html += `
@@ -1385,6 +1438,12 @@ kutu.addEventListener("click", function (olay) {
     ciz("koru");
     return;
   }
+  if (is === "yildiz") {
+    const kisi = d.dataset.kisi, deger = Number(d.dataset.deger);
+    puanYaz(durum.tarif, kisi, { yildiz: puanOku(durum.tarif, kisi).yildiz === deger ? 0 : deger });
+    ciz("koru");
+    return;
+  }
   if (is === "gun-ac") {
     const [y, a, g] = d.dataset.tarih.split("-").map(Number);
     durum.gun = new Date(y, a - 1, g);
@@ -1446,7 +1505,15 @@ kutu.addEventListener("click", function (olay) {
 // Ekranı yeniden ÇİZMİYORUZ, yoksa her harfte klavye kapanır.
 kutu.addEventListener("input", function (olay) {
   const g = olay.target;
-  if (!g.dataset || g.dataset.alan === undefined) return;
+  if (!g.dataset) return;
+  // Not ve isim: her harfte hemen kaydedilir
+  if (g.dataset.not !== undefined) { puanYaz(durum.tarif, g.dataset.not, { not: g.value }); return; }
+  if (g.dataset.isim !== undefined) {
+    isim[g.dataset.isim] = g.value;
+    if (!yaz("isim", isim)) balonGoster("Kaydedilemedi: iPad hafızası kapalı olabilir");
+    return;
+  }
+  if (g.dataset.alan === undefined) return;
   const satir = durum.taslak[Number(g.dataset.satir)];
   if (satir) satir[g.dataset.alan] = g.value;
 });
