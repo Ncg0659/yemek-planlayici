@@ -1,7 +1,7 @@
 /* SERVICE WORKER: uygulamanın internetsiz çalışmasını sağlar.
    İlk açılışta dosyaları iPad'e kopyalar (önbellek), sonra oradan açar.
    Uygulamayı güncellediğimizde SURUM'ü bir artırırız. Böylece iPad yeni dosyaları alır. */
-const SURUM = "yemek-v3";
+const SURUM = "yemek-v4";
 const DOSYALAR = ["./", "./index.html", "./manifest.json",
                   "./apple-touch-icon.png", "./icon-192.png", "./icon-512.png"];
 
@@ -11,10 +11,10 @@ self.addEventListener("install", olay => {
   self.skipWaiting();
 });
 
-// Etkinleşme: eski sürümlerin önbelleğini sil
+// Etkinleşme: BU uygulamanın eski önbelleklerini sil (aynı adresteki diğer uygulamalarınkine dokunma)
 self.addEventListener("activate", olay => {
   olay.waitUntil(
-    caches.keys().then(adlar => Promise.all(adlar.filter(a => a !== SURUM).map(a => caches.delete(a))))
+    caches.keys().then(adlar => Promise.all(adlar.filter(a => a.startsWith("yemek-") && a !== SURUM).map(a => caches.delete(a))))
   );
   self.clients.claim();
 });

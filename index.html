@@ -103,6 +103,18 @@
   .alt-cubuk { position: sticky; bottom: calc(8px + env(safe-area-inset-bottom)); display: flex; gap: 10px; padding: 10px;
     background: rgba(251,247,240,0.96); border: 1px solid var(--cizgi); border-radius: 18px; }
   .alt-cubuk .dugme { flex: 1; }
+
+  /* ---------- ALIŞVERİŞ LİSTESİ ---------- */
+  .alisveris-satir { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 12px;
+    text-align: left; padding: 8px 0; }
+  .malz li.alisveris-li { display: block; padding: 0; }
+  .kare { flex: 0 0 28px; height: 28px; border-radius: 9px; border: 2px solid var(--cizgi);
+    display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; }
+  .alisveris-satir .m-ad { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .alisveris-satir .m-miktar { white-space: normal; text-align: right; }
+  .alisveris-satir.alindi .kare { background: var(--bugun); border-color: var(--bugun); }
+  .alisveris-satir.alindi .m-ad, .alisveris-satir.alindi .m-miktar { text-decoration: line-through; color: var(--soluk); }
+  .aciklama { font-size: 14px; color: var(--soluk); margin: 0; line-height: 1.4; }
 </style>
 </head>
 <body>
@@ -974,14 +986,16 @@ const ORNEK_HAFTA = {
 /* =========================================================
    3) PLAN VERİSİ
    Şekli: { "2026-12-21": { kahvalti: { tarif: "menemen" }, ... } }
-   Aşama 1'de plan boş, ekranda örnek yemekler görünür (plan Aşama 3'te dolacak).
+   Şimdilik plan boş: ekranda ve alışveriş listesinde örnek haftalık düzen kullanılır.
 
    iPad'in hafızasına (localStorage) üç AYRI kayıt yazıyoruz; biri bozulursa diğerleri etkilenmesin:
      plan       -> hangi gün hangi yemek
      tarifDuzen -> bir tarifin KALICI malzeme değişikliği:  { "tarif-kimligi": [ {ad, miktar, birim}, ... ] }
      gunDuzen   -> SADECE o güne özel değişiklik:           { "2026-12-21": { ogunAnahtari: { tarif, malzemeler } } }
+   Aşama 3'te dördüncü bir kayıt eklendi (diğer üçüne dokunmaz):
+     alinan     -> alışveriş listesinde işaretlenenler:     { "haftanın pazartesisi": { "malzeme adı": "miktar yazısı" } }
    ========================================================= */
-const ANAHTAR = { plan: "yemek-plan-v1", tarif: "yemek-tarif-duzen-v1", gun: "yemek-gun-duzen-v1" };
+const ANAHTAR = { plan: "yemek-plan-v1", tarif: "yemek-tarif-duzen-v1", gun: "yemek-gun-duzen-v1", alinan: "yemek-alinan-v1" };
 
 function oku(ad) {
   try {
@@ -998,6 +1012,7 @@ function yaz(ad, veri) {
 let plan = oku("plan");
 let tarifDuzen = oku("tarif");
 let gunDuzen = oku("gun");
+let alinan = oku("alinan");
 
 /* =========================================================
    4) TARİH YARDIMCILARI
@@ -1103,16 +1118,62 @@ function malzemeKaydet(kapsam) {
 }
 
 /* =========================================================
+   5c) HAFTALIK ALIŞVERİŞ LİSTESİ (Pazartesi-Cuma)
+   Liste hiçbir yere kaydedilmez; her açışta plandan ve güncel malzemelerden yeniden hesaplanır.
+   ========================================================= */
+const LISTEYE_YAZILMAYAN = ["su", "sıcak su", "soğuk su", "ılık su"];
+// Aynı birimin farklı yazılışları toplanabilsin: [ortak birim, çarpan]
+const BIRIM_ESLE = { "gr": ["g", 1], "gram": ["g", 1], "kg": ["g", 1000], "lt": ["ml", 1000], "l": ["ml", 1000] };
+
+function alisverisListesi(pazartesi) {
+  const malzemeler = new Map();   // ad -> { ad, birimler: Map(birim -> toplam miktar) }
+  let eksikTarif = 0;
+  for (let i = 0; i < 5; i++) {   // 0=Pzt ... 4=Cuma
+    const t = gunEkle(pazartesi, i);
+    for (const o of OGUNLER) {
+      const id = ogundekiTarif(t, o.anahtar);
+      if (!TARIFLER[id]) { eksikTarif++; continue; }
+      for (const m of etkinMalzemeler(id, tarihAnahtari(t), o.anahtar).liste) {
+        const ad = String(m.ad).trim().replace(/\s+/g, " ").toLocaleLowerCase("tr");
+        if (!ad || LISTEYE_YAZILMAYAN.includes(ad)) continue;
+        let birim = String(m.birim || "").trim().toLocaleLowerCase("tr");
+        let miktar = Number(m.miktar) || 0;
+        if (BIRIM_ESLE[birim]) { miktar *= BIRIM_ESLE[birim][1]; birim = BIRIM_ESLE[birim][0]; }
+        if (!malzemeler.has(ad)) malzemeler.set(ad, { ad: ad, birimler: new Map() });
+        const birimler = malzemeler.get(ad).birimler;
+        birimler.set(birim, (birimler.get(birim) || 0) + miktar);
+      }
+    }
+  }
+  const liste = [...malzemeler.values()].sort((a, b) => a.ad.localeCompare(b.ad, "tr")).map(x => ({
+    ad: x.ad,
+    // Farklı birimler birbirine çevrilmez, yan yana yazılır: "3 yemek kaşığı + 1 tatlı kaşığı"
+    miktar: [...x.birimler].map(([birim, miktar]) => miktarYaz({ miktar, birim })).filter(Boolean).join(" + ")
+  }));
+  return { liste, eksikTarif };
+}
+
+// Cumartesi alışverişi gelecek hafta için: bugünden sonraki ilk Pazartesi
+function sonrakiHafta() { return gunEkle(haftaBasi(new Date()), 7); }
+
+// İşaret, miktar aynı kaldıkça geçerli; miktar değişirse satır yeniden "alınacak" olur
+function alindiMi(haftaKey, satir) {
+  const h = alinan[haftaKey];
+  return !!h && Object.prototype.hasOwnProperty.call(h, satir.ad) && h[satir.ad] === satir.miktar;
+}
+
+/* =========================================================
    6) EKRAN DURUMU: hangi ekrandayız, hangi hafta/gün seçili
    ========================================================= */
 const durum = {
-  ekran: "hafta",            // "hafta", "gun" ya da "tarif"
+  ekran: "hafta",            // "hafta", "gun", "tarif" ya da "liste"
   hafta: haftaBasi(new Date()),
   gun: new Date(),
   tarif: "",                 // tarif ekranında açık olan tarifin kimliği
   ogun: "",                  // ve hangi öğünden açıldığı (kahvalti, ogle ...)
   duzen: false,              // malzemeler şu an düzenleniyor mu?
-  taslak: []                 // düzenlerken üzerinde çalışılan geçici liste
+  taslak: [],                // düzenlerken üzerinde çalışılan geçici liste
+  listeHafta: sonrakiHafta() // alışveriş listesinde açık olan haftanın Pazartesisi
 };
 
 /* =========================================================
@@ -1133,6 +1194,7 @@ function haftaEkrani() {
       <button class="dugme ok" data-is="onceki-hafta" aria-label="Önceki hafta">‹</button>
       <button class="dugme" data-is="bugun">Bugün</button>
       <button class="dugme ok" data-is="sonraki-hafta" aria-label="Sonraki hafta">›</button>
+      <button class="dugme birincil" data-is="liste-ac">🛒 Alışveriş listesi</button>
     </div>
     <div class="hafta">`;
 
@@ -1253,10 +1315,42 @@ function tarifEkrani() {
   return html + "</div>";
 }
 
+function listeEkrani() {
+  const bas = durum.listeHafta;
+  const son = gunEkle(bas, 4);
+  const haftaKey = tarihAnahtari(bas);
+  const aralik = bas.getMonth() === son.getMonth()
+    ? bas.getDate() + "–" + son.getDate() + " " + AY_ADLARI[bas.getMonth()]
+    : bas.getDate() + " " + AY_ADLARI[bas.getMonth()] + " – " + son.getDate() + " " + AY_ADLARI[son.getMonth()];
+  const sonuc = alisverisListesi(bas);
+  const kalan = sonuc.liste.filter(s => !alindiMi(haftaKey, s)).length;
+
+  let html = `
+    <div class="ust">
+      <button class="dugme" data-is="listeden-don">‹ Hafta</button>
+      <h1>Alışveriş listesi<small>${aralik} ${son.getFullYear()} · Pazartesi–Cuma · ${kalan} / ${sonuc.liste.length} kaldı</small></h1>
+      <button class="dugme ok" data-is="liste-onceki" aria-label="Önceki haftanın listesi">‹</button>
+      <button class="dugme ok" data-is="liste-sonraki" aria-label="Sonraki haftanın listesi">›</button>
+    </div>
+    <div class="tarif">
+      <p class="aciklama">Aldığın malzemeye dokun, üstü çizilir. Su ve hafta sonu öğünleri listede yok.</p>`;
+  if (sonuc.eksikTarif) html += `<div class="not">⚠︎ ${sonuc.eksikTarif} öğünün tarifi bulunamadı; malzemeleri listede yok</div>`;
+  html += '<section class="kutu-bolum"><ul class="malz">';
+  sonuc.liste.forEach(function (s) {
+    const tamam = alindiMi(haftaKey, s);
+    html += `<li class="alisveris-li"><button class="alisveris-satir ${tamam ? "alindi" : ""}" data-is="alindi"
+        data-ad="${guvenli(s.ad)}" data-miktar="${guvenli(s.miktar)}" aria-pressed="${tamam}">
+        <span class="kare">${tamam ? "✓" : ""}</span><span class="m-ad">${guvenli(s.ad)}</span><span class="m-miktar">${guvenli(s.miktar)}</span>
+      </button></li>`;
+  });
+  return html + "</ul></section></div>";
+}
+
 // kaydirma "koru" ise sayfa en üste atlamaz (malzeme eklerken/silerken işe yarar)
 function ciz(kaydirma) {
   kutu.innerHTML = durum.ekran === "hafta" ? haftaEkrani()
                  : durum.ekran === "gun"   ? gunEkrani()
+                 : durum.ekran === "liste" ? listeEkrani()
                  : tarifEkrani();
   if (kaydirma !== "koru") window.scrollTo(0, 0);
 }
@@ -1273,6 +1367,24 @@ kutu.addEventListener("click", function (olay) {
   if (is === "onceki-hafta")  durum.hafta = gunEkle(durum.hafta, -7);
   if (is === "sonraki-hafta") durum.hafta = gunEkle(durum.hafta, 7);
   if (is === "bugun")         durum.hafta = haftaBasi(new Date());
+  if (is === "liste-ac") {
+    durum.listeHafta = sonrakiHafta();
+    durum.ekran = "liste";
+  }
+  if (is === "listeden-don")  durum.ekran = "hafta";
+  if (is === "liste-onceki")  durum.listeHafta = gunEkle(durum.listeHafta, -7);
+  if (is === "liste-sonraki") durum.listeHafta = gunEkle(durum.listeHafta, 7);
+  if (is === "alindi") {
+    const haftaKey = tarihAnahtari(durum.listeHafta);
+    const satir = { ad: d.dataset.ad, miktar: d.dataset.miktar };
+    const oncekiIsaretli = alindiMi(haftaKey, satir);
+    if (!alinan[haftaKey]) alinan[haftaKey] = {};
+    if (oncekiIsaretli) delete alinan[haftaKey][satir.ad];
+    else alinan[haftaKey][satir.ad] = satir.miktar;
+    if (!yaz("alinan", alinan)) balonGoster("İşaret kaydedilemedi: iPad hafızası kapalı olabilir");
+    ciz("koru");
+    return;
+  }
   if (is === "gun-ac") {
     const [y, a, g] = d.dataset.tarih.split("-").map(Number);
     durum.gun = new Date(y, a - 1, g);
