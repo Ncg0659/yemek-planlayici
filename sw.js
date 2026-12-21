@@ -1,7 +1,7 @@
 /* SERVICE WORKER: uygulamanın internetsiz çalışmasını sağlar.
    İlk açılışta dosyaları iPad'e kopyalar (önbellek), sonra oradan açar.
    Uygulamayı güncellediğimizde SURUM'ü bir artırırız. Böylece iPad yeni dosyaları alır. */
-const SURUM = "yemek-v11";
+const SURUM = "yemek-v12";
 const DOSYALAR = ["./", "./index.html", "./manifest.json",
                   "./apple-touch-icon.png", "./icon-192.png", "./icon-512.png"];
 
