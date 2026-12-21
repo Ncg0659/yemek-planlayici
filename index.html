@@ -116,6 +116,17 @@
   .alisveris-satir.alindi .m-ad, .alisveris-satir.alindi .m-miktar { text-decoration: line-through; color: var(--soluk); }
   .aciklama { font-size: 14px; color: var(--soluk); margin: 0; line-height: 1.4; }
 
+  /* ---------- TARİF EKLEME VE YEMEK SEÇME ---------- */
+  .yapistir { width: 100%; min-height: 320px; padding: 12px; border: 1px solid var(--cizgi); border-radius: 12px;
+    font: inherit; font-size: 16px; line-height: 1.4; background: var(--zemin); color: var(--yazi); margin: 10px 0; }
+  .yapistir:focus { outline: 2px solid var(--vurgu); background: #fff; }
+  .tam { width: 100%; }
+  .hata { font-size: 15px; padding: 10px 12px; border-radius: 12px; background: #FBE5E0; color: #8F2F1C; line-height: 1.4; }
+  .dugme.degistir { flex: 0 0 auto; font-size: 14px; padding: 0 12px; color: var(--vurgu); }
+  .secenek { width: 100%; min-height: 52px; display: flex; justify-content: space-between; align-items: center;
+    gap: 12px; text-align: left; font-size: 17px; }
+  .secenek small { color: var(--soluk); font-size: 13px; white-space: nowrap; }
+
   /* ---------- YILDIZ VE NOT ---------- */
   .kisi { padding: 12px 0; border-top: 1px solid var(--cizgi); display: grid; gap: 8px; }
   .kisi input, .kisi textarea { width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid var(--cizgi);
@@ -1008,9 +1019,12 @@ const ORNEK_HAFTA = {
    Aşama 3.5'te iki kayıt daha eklendi (öncekilere dokunmaz):
      puan       -> tarifin yıldız ve notları:  { "tarif-kimligi": { k1: { yildiz: 4, not: "..." }, k2: {...} } }
      isim       -> iki kişinin adı:            { k1: "...", k2: "..." }
+   Aşama 4'te bir kayıt daha eklendi:
+     ek         -> yapıştırarak eklenen tarifler: { "tarif-kimligi": { ad, ogun, sure, malzemeler, yapilis } }
    ========================================================= */
 const ANAHTAR = { plan: "yemek-plan-v1", tarif: "yemek-tarif-duzen-v1", gun: "yemek-gun-duzen-v1", alinan: "yemek-alinan-v1",
-                  puan: "yemek-puan-v1", isim: "yemek-isim-v1" };
+                  puan: "yemek-puan-v1", isim: "yemek-isim-v1",
+                  ek: "yemek-tarif-ek-v1" };
 
 function oku(ad) {
   try {
@@ -1030,6 +1044,12 @@ let gunDuzen = oku("gun");
 let alinan = oku("alinan");
 let puan = oku("puan");
 let isim = oku("isim");
+let ek = oku("ek");
+// Eklenen tarifleri kitaba koy (hazır tariflerin üstüne yazmaz)
+for (const id in ek) {
+  const t = ek[id];
+  if (!TARIFLER[id] && t && t.ad && Array.isArray(t.malzemeler) && Array.isArray(t.yapilis)) TARIFLER[id] = t;
+}
 
 /* =========================================================
    4) TARİH YARDIMCILARI
@@ -1215,6 +1235,141 @@ function puanBolumu(id) {
 }
 
 /* =========================================================
+   5e) YAPIŞTIRARAK TARİF EKLEME
+   ========================================================= */
+// Yapıştırılan metni tariflere çevirir; anlayamadığı her satırı "hatalar" listesine yazar.
+// ChatGPT'nin eklediği **kalın**, # başlık ve • madde işaretleri temizlenir.
+function yapistirCoz(metin) {
+  const tarifler = [], hatalar = [];
+  let tarif = null, bolum = "";
+  for (const ham of String(metin).split("\n")) {
+    const satir = ham.replace(/\*\*|__|`/g, "").replace(/^\s*#+\s*/, "").replace(/\\\s*$/, "").trim();
+    if (!satir || /^[-–—_*=]{3,}$/.test(satir)) continue;
+    const baslik = satir.match(/^(tarif|öğün|süre|malzemeler|yapılışı|yapılış)\s*(?::\s*(.*))?$/iu)
+                || satir.toLocaleLowerCase("tr").match(/^(tarif|öğün|süre|malzemeler|yapılışı|yapılış)\s*:/);
+    if (baslik) {
+      const ne = baslik[1].toLocaleLowerCase("tr");
+      const deger = satir.includes(":") ? satir.slice(satir.indexOf(":") + 1).trim() : "";
+      if (ne === "tarif") { tarif = { ad: deger, ogun: "", sure: "", malzemeler: [], yapilis: [] }; tarifler.push(tarif); bolum = ""; continue; }
+      if (tarif) {
+        if (ne === "öğün") tarif.ogun = deger.toLocaleLowerCase("tr");
+        else if (ne === "süre") tarif.sure = deger;
+        else bolum = ne === "malzemeler" ? "m" : "y";
+        continue;
+      }
+    }
+    if (!tarif) continue;                                   // ilk "TARİF:" satırından öncesi yok sayılır
+    if (bolum === "m") {
+      const parca = satir.replace(/^[-•*–]\s*/, "").replace(/^\||\|$/g, "").split("|").map(x => x.trim());
+      const miktarYazisi = (parca[1] || "").replace(",", ".");
+      const miktar = miktarYazisi === "" ? 0 : Number(miktarYazisi);
+      if (parca.length !== 3 || !parca[0] || !isFinite(miktar) || miktar < 0)
+        hatalar.push((tarif.ad || "Adsız tarif") + ": anlaşılamayan malzeme satırı “" + satir + "”. Biçim: ad | miktar | birim (miktar sayı olmalı, örn. 0,5)");
+      else tarif.malzemeler.push({ ad: parca[0], miktar: miktar, birim: parca[2] });
+    } else if (bolum === "y") {
+      tarif.yapilis.push(satir.replace(/^(\d+[.)]|[-•*])\s*/, ""));
+    }
+  }
+  if (!tarifler.length) hatalar.push("“TARİF:” ile başlayan bir satır bulunamadı");
+  const gorulen = new Set();
+  for (const t of tarifler) {
+    const id = kimlikYap(t.ad), ad = t.ad || "Adsız tarif";
+    if (!id) hatalar.push("Bir tarifin adı boş");
+    else if (gorulen.has(id)) hatalar.push(ad + ": metinde iki kez var");
+    else if (TARIFLER[id] && !ek[id]) hatalar.push(ad + ": bu adda hazır bir tarif var, adını biraz değiştir");
+    if (!t.malzemeler.length) hatalar.push(ad + ": malzeme yok");
+    gorulen.add(id);
+  }
+  return { tarifler, hatalar };
+}
+
+function eklenenleriKaydet() {
+  const sonuc = yapistirCoz(durum.metin);
+  if (sonuc.hatalar.length) { durum.onizleme = sonuc; ciz("koru"); return; }
+  const yeni = Object.assign({}, ek);
+  for (const t of sonuc.tarifler) yeni[kimlikYap(t.ad)] = t;
+  if (!yaz("ek", yeni)) { balonGoster("Kaydedilemedi: iPad hafızası dolu ya da kapalı"); return; }
+  ek = yeni;
+  for (const t of sonuc.tarifler) {
+    const id = kimlikYap(t.ad);
+    TARIFLER[id] = t;
+    // Güncellenen tarifte eski "hep" malzeme değişikliği yeni listeyi gizlemesin
+    if (tarifDuzen[id]) { delete tarifDuzen[id]; yaz("tarif", tarifDuzen); }
+  }
+  durum.metin = ""; durum.onizleme = null; durum.ekran = "hafta";
+  ciz();
+  balonGoster(sonuc.tarifler.length + " tarif kaydedildi. Takvimde “Değiştir” ile bir öğüne koyabilirsin.");
+}
+
+function eklenenSil(id) {
+  if (!confirm("“" + ek[id].ad + "” silinsin mi? Takvimde konduğu öğünler örnek plana döner.")) return;
+  delete ek[id]; delete TARIFLER[id]; yaz("ek", ek);
+  if (tarifDuzen[id]) { delete tarifDuzen[id]; yaz("tarif", tarifDuzen); }
+  for (const gun in plan) for (const ogun in plan[gun]) if (plan[gun][ogun].tarif === id) delete plan[gun][ogun];
+  yaz("plan", plan);
+  durum.ekran = "gun";
+  balonGoster("Tarif silindi");
+  ciz();
+}
+
+// Bir günün bir öğününe tarif koyar; id boşsa örnek plana döner
+function plana(id) {
+  const gunKey = tarihAnahtari(durum.gun);
+  if (!plan[gunKey]) plan[gunKey] = {};
+  if (id) plan[gunKey][durum.ogun] = { tarif: id };
+  else delete plan[gunKey][durum.ogun];
+  if (!yaz("plan", plan)) balonGoster("Kaydedilemedi: iPad hafızası kapalı olabilir");
+  durum.ekran = "gun";
+}
+
+function ekleEkrani() {
+  const o = durum.onizleme;
+  let html = `
+    <div class="ust">
+      <button class="dugme" data-is="ekle-don">‹ Hafta</button>
+      <h1>Tarif ekle<small>ChatGPT ya da Claude'dan kopyaladığın tarifi yapıştır</small></h1>
+    </div>
+    <div class="tarif">
+      <section class="kutu-bolum">
+        <p class="aciklama">Biçim: TARİF: ad · ÖĞÜN: … · SÜRE: … · MALZEMELER: her satır “ad | miktar | birim” · YAPILIŞI: numaralı adımlar. Birden fazla tarifi alt alta yapıştırabilirsin.</p>
+        <textarea class="yapistir" data-yapistir autocapitalize="off" autocorrect="off" spellcheck="false"
+          placeholder="TARİF: Domatesli Makarna&#10;ÖĞÜN: AKŞAM&#10;SÜRE: 20 dakika&#10;MALZEMELER:&#10;- makarna | 200 | g&#10;- domates | 3 | adet&#10;YAPILIŞI:&#10;1. Makarnayı haşla.">${guvenli(durum.metin)}</textarea>
+        <button class="dugme tam" data-is="kontrol">Kontrol et</button>
+      </section>`;
+  if (o && o.hatalar.length) html += o.hatalar.map(h => `<div class="hata">⚠︎ ${guvenli(h)}</div>`).join("");
+  else if (o) {
+    for (const t of o.tarifler) {
+      html += `<section class="kutu-bolum"><div class="bolum-bas"><h2>${guvenli(t.ad)}</h2></div>
+        <p class="aciklama">${t.malzemeler.length} malzeme · ${t.yapilis.length} adım${ek[kimlikYap(t.ad)] ? " · daha önce eklediğin tarif güncellenecek" : ""}</p>
+        <ul class="malz">${t.malzemeler.map(m => `<li><span class="m-ad">${guvenli(m.ad)}</span><span class="m-miktar">${guvenli(miktarYaz(m))}</span></li>`).join("")}</ul></section>`;
+    }
+    html += `<button class="dugme birincil" data-is="ekle-kaydet">Kaydet (${o.tarifler.length} tarif)</button>`;
+  }
+  return html + "</div>";
+}
+
+function secEkrani() {
+  const ogun = OGUNLER.find(o => o.anahtar === durum.ogun);
+  const gunKey = tarihAnahtari(durum.gun);
+  const secili = ogundekiTarif(durum.gun, durum.ogun);
+  // Eklediklerin en üstte, sonra hazır tarifler; ikisi de alfabetik
+  const idler = Object.keys(TARIFLER).sort((a, b) => (!!ek[b] - !!ek[a]) || TARIFLER[a].ad.localeCompare(TARIFLER[b].ad, "tr"));
+  let html = `
+    <div class="ust">
+      <button class="dugme" data-is="gune-don">‹ Gün</button>
+      <h1>Yemek seç<small>${GUN_ADLARI[gunSirasi(durum.gun)]}, ${durum.gun.getDate()} ${AY_ADLARI[durum.gun.getMonth()]} · ${ogun.ad} ${ogun.saat}</small></h1>
+    </div>
+    <div class="tarif">`;
+  if (plan[gunKey] && plan[gunKey][durum.ogun]) html += `<button class="dugme geri-al" data-is="sec" data-tarif="">Örnek plandaki yemeğe dön</button>`;
+  html += '<section class="kutu-bolum"><ul class="malz">';
+  for (const id of idler) {
+    const bilgi = [id === secili ? "✓ seçili" : "", ek[id] ? "eklediğin" : "", TARIFLER[id].ogun].filter(Boolean).join(" · ");
+    html += `<li class="alisveris-li"><button class="secenek" data-is="sec" data-tarif="${id}"><span>${guvenli(TARIFLER[id].ad)}</span><small>${guvenli(bilgi)}</small></button></li>`;
+  }
+  return html + "</ul></section></div>";
+}
+
+/* =========================================================
    6) EKRAN DURUMU: hangi ekrandayız, hangi hafta/gün seçili
    ========================================================= */
 const durum = {
@@ -1225,7 +1380,9 @@ const durum = {
   ogun: "",                  // ve hangi öğünden açıldığı (kahvalti, ogle ...)
   duzen: false,              // malzemeler şu an düzenleniyor mu?
   taslak: [],                // düzenlerken üzerinde çalışılan geçici liste
-  listeHafta: sonrakiHafta() // alışveriş listesinde açık olan haftanın Pazartesisi
+  listeHafta: sonrakiHafta(), // alışveriş listesinde açık olan haftanın Pazartesisi
+  metin: "",                 // tarif ekle ekranındaki yapıştırılan metin
+  onizleme: null             // "Kontrol et" sonucu
 };
 
 /* =========================================================
@@ -1246,6 +1403,7 @@ function haftaEkrani() {
       <button class="dugme ok" data-is="onceki-hafta" aria-label="Önceki hafta">‹</button>
       <button class="dugme" data-is="bugun">Bugün</button>
       <button class="dugme ok" data-is="sonraki-hafta" aria-label="Sonraki hafta">›</button>
+      <button class="dugme" data-is="ekle-ac">+ Tarif ekle</button>
       <button class="dugme birincil" data-is="liste-ac">🛒 Alışveriş listesi</button>
     </div>
     <div class="hafta">`;
@@ -1299,6 +1457,7 @@ function gunEkrani() {
         <button class="yemek" data-is="tarif-ac" data-tarif="${id}" data-ogun="${o.anahtar}">
           <span>${guvenli(tarifAdi(id))}</span><span class="ok-isaret">›</span>
         </button>
+        <button class="dugme degistir" data-is="sec-ac" data-ogun="${o.anahtar}">Değiştir</button>
       </div>`;
   }
   html += `</div>`;
@@ -1354,6 +1513,7 @@ function tarifEkrani() {
   tarif.yapilis.forEach(function (a) { html += "<li>" + guvenli(a) + "</li>"; });
   html += "</ol></section>";
   if (!durum.duzen) html += puanBolumu(id);
+  if (!durum.duzen && ek[id]) html += '<button class="dugme geri-al" data-is="tarif-sil">Bu tarifi sil</button>';
 
   if (durum.duzen) {
     html += `
@@ -1404,6 +1564,8 @@ function ciz(kaydirma) {
   kutu.innerHTML = durum.ekran === "hafta" ? haftaEkrani()
                  : durum.ekran === "gun"   ? gunEkrani()
                  : durum.ekran === "liste" ? listeEkrani()
+                 : durum.ekran === "ekle"  ? ekleEkrani()
+                 : durum.ekran === "sec"   ? secEkrani()
                  : tarifEkrani();
   if (kaydirma !== "koru") window.scrollTo(0, 0);
 }
@@ -1444,6 +1606,13 @@ kutu.addEventListener("click", function (olay) {
     ciz("koru");
     return;
   }
+  if (is === "ekle-ac")   { durum.ekran = "ekle"; durum.onizleme = null; }
+  if (is === "ekle-don")  durum.ekran = "hafta";           // yazılan metin, uygulama açık kaldıkça durur
+  if (is === "kontrol")   { durum.onizleme = yapistirCoz(durum.metin); ciz("koru"); return; }
+  if (is === "ekle-kaydet") { eklenenleriKaydet(); return; }
+  if (is === "sec-ac")    { durum.ogun = d.dataset.ogun; durum.ekran = "sec"; }
+  if (is === "sec")       plana(d.dataset.tarif);
+  if (is === "tarif-sil") { eklenenSil(durum.tarif); return; }
   if (is === "gun-ac") {
     const [y, a, g] = d.dataset.tarih.split("-").map(Number);
     durum.gun = new Date(y, a - 1, g);
@@ -1506,6 +1675,15 @@ kutu.addEventListener("click", function (olay) {
 kutu.addEventListener("input", function (olay) {
   const g = olay.target;
   if (!g.dataset) return;
+  if (g.dataset.yapistir !== undefined) {
+    durum.metin = g.value;
+    // Metin değişince eski önizleme geçersiz: "Kaydet" düğmesini ve eski uyarıları kaldır
+    if (durum.onizleme) {
+      durum.onizleme = null;
+      kutu.querySelectorAll(".hata, .tarif > section:not(:first-child), [data-is=ekle-kaydet]").forEach(x => x.remove());
+    }
+    return;
+  }
   // Not ve isim: her harfte hemen kaydedilir
   if (g.dataset.not !== undefined) { puanYaz(durum.tarif, g.dataset.not, { not: g.value }); return; }
   if (g.dataset.isim !== undefined) {
