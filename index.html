@@ -1,0 +1,1138 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Yemek Planı">
+<meta name="theme-color" content="#FBF7F0">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Yemek Planlayıcı</title>
+<meta name="claude:search" content="Haftalık yemek planlayıcı: Pazartesi'den Pazar'a 7 günlük kartlar ve her gün için saatli 6 öğün (kahvaltı, ara öğün, öğle, akşam, gece). Güne dokununca o günün öğünleri açılır, oklarla hafta ve gün değiştirilir. Krem zeminli, beyaz kartlı, iPad için büyük dokunma alanlı sade bir öğün planı ve menü takvimi.">
+<style>:root[data-theme=dark]{color-scheme:light}</style>
+<style>
+  /* ---------- RENKLER VE TEMEL AYARLAR ---------- */
+  :root {
+    --zemin: #FBF7F0;      /* krem arka plan */
+    --kart: #FFFFFF;
+    --yazi: #2B2622;
+    --soluk: #8A8178;
+    --cizgi: #EDE6DC;
+    --vurgu: #C8553D;      /* kiremit */
+    --bugun: #5B8C5A;      /* yeşil: bugünün rengi */
+    --alisveris: #E9A23B;  /* hardal: cumartesi etiketi */
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--zemin); color: var(--yazi);
+    font-family: -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif; }
+  body { padding: calc(16px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom)); }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+
+  /* ---------- ÜST ÇUBUK ---------- */
+  .ust { display: flex; align-items: center; gap: 12px; margin: 4px 0 20px; flex-wrap: wrap; }
+  .ust h1 { font-size: 26px; margin: 0; flex: 1; min-width: 200px; letter-spacing: -0.3px; }
+  .ust h1 small { display: block; font-size: 14px; font-weight: 500; color: var(--soluk); margin-top: 2px; }
+  .dugme { min-width: 48px; height: 48px; padding: 0 16px; border-radius: 14px;
+    background: var(--kart); border: 1px solid var(--cizgi); font-size: 17px; font-weight: 600; }
+  .dugme:active { transform: scale(0.96); }
+  .dugme.ok { font-size: 24px; padding: 0; }
+
+  /* ---------- HAFTA EKRANI: 7 GÜN KARTI ---------- */
+  .hafta { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+  .gun-kart { text-align: left; background: var(--kart); border: 1px solid var(--cizgi);
+    border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .gun-kart:active { transform: scale(0.98); }
+  .gun-kart.bugun { border: 2px solid var(--bugun); }
+  .gun-bas { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .gun-ad { font-size: 19px; font-weight: 700; }
+  .gun-tarih { font-size: 14px; color: var(--soluk); }
+  .etiket { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 9px;
+    border-radius: 99px; color: #fff; align-self: flex-start; }
+  .etiket.bugun { background: var(--bugun); }
+  .etiket.alisveris { background: var(--alisveris); }
+  .mini-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+  .mini-liste li { display: flex; gap: 8px; font-size: 14px; line-height: 1.3; }
+  .mini-liste .saat { color: var(--soluk); font-variant-numeric: tabular-nums; flex: 0 0 42px; }
+  .mini-liste .ad { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ---------- GÜN EKRANI: 6 ÖĞÜN ---------- */
+  .ogunler { display: grid; gap: 12px; max-width: 760px; }
+  .ogun { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 18px;
+    padding: 14px 16px; display: flex; align-items: center; gap: 16px; }
+  .ogun-sol { flex: 0 0 120px; }
+  .ogun-ad { font-size: 15px; font-weight: 700; color: var(--vurgu); }
+  .ogun-saat { font-size: 14px; color: var(--soluk); font-variant-numeric: tabular-nums; }
+  .yemek { flex: 1; text-align: left; font-size: 19px; font-weight: 600; min-height: 48px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 6px 10px; border-radius: 12px; }
+  .yemek:active { background: var(--zemin); }
+  .yemek .ok-isaret { color: var(--soluk); font-size: 22px; }
+
+  /* ---------- KÜÇÜK BİLGİ BALONU (toast) ---------- */
+  .balon { position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom));
+    transform: translateX(-50%) translateY(20px); opacity: 0; transition: 0.25s;
+    background: var(--yazi); color: #fff; padding: 12px 18px; border-radius: 14px;
+    font-size: 15px; pointer-events: none; max-width: 90vw; text-align: center; }
+  .balon.goster { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div id="uygulama"></div>
+<div id="balon" class="balon"></div>
+
+<!-- TARİF KİTABI: ChatGPT'nin tarifleri + Claude'un tarifleri (Aşama 4'te yapıştırarak ekleme de bu biçimi kullanacak) -->
+<script type="text/plain" id="tarif-metni">
+TARİF: Sebzeli Mantarlı Omlet
+ÖĞÜN: KAHVALTI
+SÜRE: 15 dakika
+MALZEMELER:
+
+- yumurta | 4 | adet
+- mantar | 100 | g
+- ıspanak | 50 | g
+- kırmızı biber | 1 | adet
+- zeytinyağı | 1 | yemek kaşığı
+- tuz | 0,5 | tatlı kaşığı
+- karabiber | 0,25 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Mantar ve kırmızı biberi doğra.
+2. Zeytinyağında mantar ve kırmızı biberi 5 dakika sotele.
+3. Ispanağı ekleyerek 2 dakika pişir.
+4. Yumurtayı tuz ve karabiberle çırpıp tavaya ekle.
+5. Kısık ateşte tamamen pişir.
+
+TARİF: Avokadolu Yumurtalı Çıtır Ekmek
+ÖĞÜN: KAHVALTI
+SÜRE: 15 dakika
+MALZEMELER:
+
+- tam buğday ekmeği | 120 | g
+- avokado | 1 | adet
+- yumurta | 2 | adet
+- limon suyu | 1 | yemek kaşığı
+- domates | 1 | adet
+- zeytinyağı | 1 | tatlı kaşığı
+- tuz | 0,25 | tatlı kaşığı
+- pul biber | 0,5 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Ekmeği tavada kızart.
+2. Avokadoyu limon suyu ve tuzla ez.
+3. Yumurtayı zeytinyağında tamamen pişir.
+4. Ekmeğin üzerine avokado, dilimlenmiş domates ve yumurta yerleştir.
+5. Pul biber serpiştir.
+
+TARİF: Çilekli Muzlu Kefir Smoothie
+ÖĞÜN: ARA ÖĞÜN
+SÜRE: 5 dakika
+MALZEMELER:
+
+- sade kefir | 400 | ml
+- dondurulmuş çilek | 150 | g
+- muz | 1 | adet
+- yulaf ezmesi | 2 | yemek kaşığı
+- tarçın | 0,5 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Bütün malzemeyi blendera ekle.
+2. Pürüzsüz kıvam alana kadar karıştır.
+3. İki bardağa paylaştır.
+
+TARİF: Orman Meyveli Kefir Smoothie
+ÖĞÜN: ARA ÖĞÜN
+SÜRE: 5 dakika
+MALZEMELER:
+
+- sade kefir | 400 | ml
+- dondurulmuş orman meyvesi | 150 | g
+- muz | 1 | adet
+- ceviz içi | 20 | g
+- yulaf ezmesi | 2 | yemek kaşığı
+
+YAPILIŞI:
+
+1. Bütün malzemeyi blendera ekle.
+2. Pürüzsüz kıvam alana kadar karıştır.
+3. İki bardağa paylaştır.
+
+TARİF: Şeftalili Tarçınlı Kefir Smoothie
+ÖĞÜN: GECE
+SÜRE: 5 dakika
+MALZEMELER:
+
+- sade kefir | 400 | ml
+- dondurulmuş şeftali | 150 | g
+- yulaf ezmesi | 2 | yemek kaşığı
+- tarçın | 0,5 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Bütün malzemeyi blendera ekle.
+2. Pürüzsüz kıvam alana kadar karıştır.
+3. İki bardağa paylaştır.
+
+TARİF: Nohutlu Sebzeli Sulu Yemek
+ÖĞÜN: AKŞAM
+SÜRE: 25 dakika
+MALZEMELER:
+
+- haşlanmış nohut | 250 | g
+- patates | 1 | adet
+- havuç | 1 | adet
+- kuru soğan | 1 | adet
+- domates salçası | 1 | yemek kaşığı
+- zeytinyağı | 1 | yemek kaşığı
+- su | 400 | ml
+- tuz | 0,5 | tatlı kaşığı
+- kimyon | 0,5 | tatlı kaşığı
+- pul biber | 0,5 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Kuru soğan, patates ve havucu küçük küpler halinde doğra.
+2. Kuru soğanı zeytinyağında kavur.
+3. Domates salçası, patates ve havucu ekle.
+4. Haşlanmış nohut, su, tuz ve baharatı ilave et.
+5. Orta ateşte sebze yumuşayana kadar yaklaşık 18 dakika pişir.
+
+TARİF: Erişteli Yeşil Mercimek Yemeği
+ÖĞÜN: AKŞAM
+SÜRE: 25 dakika
+MALZEMELER:
+
+- haşlanmış yeşil mercimek | 250 | g
+- erişte | 80 | g
+- kuru soğan | 1 | adet
+- domates salçası | 1 | yemek kaşığı
+- zeytinyağı | 1 | yemek kaşığı
+- su | 600 | ml
+- tuz | 0,5 | tatlı kaşığı
+- kuru nane | 1 | tatlı kaşığı
+- pul biber | 0,5 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Kuru soğanı doğrayıp zeytinyağında kavur.
+2. Domates salçasını ekleyip karıştır.
+3. Haşlanmış yeşil mercimek, su ve tuzu ekle.
+4. Kaynayınca erişteyi ilave et.
+5. Erişte yumuşayana kadar pişir.
+6. Kuru nane ve pul biberi ekle.
+
+TARİF: Zeytinyağlı Bezelye Yemeği
+ÖĞÜN: AKŞAM
+SÜRE: 30 dakika
+MALZEMELER:
+
+- dondurulmuş bezelye | 300 | g
+- patates | 1 | adet
+- havuç | 1 | adet
+- kuru soğan | 1 | adet
+- domates salçası | 1 | yemek kaşığı
+- zeytinyağı | 2 | yemek kaşığı
+- su | 350 | ml
+- tuz | 0,5 | tatlı kaşığı
+- karabiber | 0,25 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Kuru soğan, patates ve havucu küçük küpler halinde doğra.
+2. Kuru soğanı zeytinyağında kavur.
+3. Domates salçası, patates, havuç ve dondurulmuş bezelyeyi ekle.
+4. Su, tuz ve karabiberi ilave et.
+5. Orta ateşte sebze yumuşayana kadar yaklaşık 20 dakika pişir.
+
+TARİF: Bitkisel Köfteli Sulu Patates Yemeği
+ÖĞÜN: AKŞAM
+SÜRE: 30 dakika
+MALZEMELER:
+
+- bitkisel köfte | 200 | g
+- patates | 2 | adet
+- kuru soğan | 1 | adet
+- domates salçası | 1 | yemek kaşığı
+- zeytinyağı | 1 | yemek kaşığı
+- su | 400 | ml
+- tuz | 0,25 | tatlı kaşığı
+- kimyon | 0,5 | tatlı kaşığı
+- karabiber | 0,25 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Bitkisel köfteyi ambalaj talimatına göre tavada pişir.
+2. Kuru soğanı doğrayıp zeytinyağında kavur.
+3. Küp doğranmış patates ve domates salçasını ekle.
+4. Su, tuz ve baharatı ilave ederek 15 dakika pişir.
+5. Bitkisel köfteyi ekleyip 5 dakika daha pişir.
+
+TARİF: Çıtır Nohutlu Akdeniz Bowl
+ÖĞÜN: ÖĞLE
+SÜRE: 20 dakika
+MALZEMELER:
+
+- haşlanmış nohut | 250 | g
+- pilavlık bulgur | 100 | g
+- salatalık | 1 | adet
+- domates | 1 | adet
+- yoğurt | 150 | g
+- sarımsak | 1 | diş
+- zeytinyağı | 1 | yemek kaşığı
+- limon suyu | 1 | yemek kaşığı
+- su | 220 | ml
+- tuz | 0,5 | tatlı kaşığı
+- kimyon | 0,5 | tatlı kaşığı
+- pul biber | 0,5 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Pilavlık bulguru suyla pişir.
+2. Haşlanmış nohudu zeytinyağı, kimyon ve pul biberle tavada kızart.
+3. Domates ve salatalığı doğra.
+4. Yoğurdu ezilmiş sarımsak, limon suyu ve tuzla karıştır.
+5. Bütün malzemeyi iki kaseye ayrı bölümler halinde yerleştir.
+6. Yoğurtlu sosu üzerine ekle.
+
+TARİF: Bitkisel Köfteli Renkli Bowl
+ÖĞÜN: ÖĞLE
+SÜRE: 25 dakika
+MALZEMELER:
+
+- bitkisel köfte | 200 | g
+- pilavlık bulgur | 100 | g
+- kırmızı lahana | 100 | g
+- havuç | 1 | adet
+- salatalık | 1 | adet
+- yoğurt | 150 | g
+- tahin | 1 | yemek kaşığı
+- limon suyu | 1 | yemek kaşığı
+- zeytinyağı | 1 | yemek kaşığı
+- su | 220 | ml
+- tuz | 0,25 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Pilavlık bulguru suyla pişir.
+2. Bitkisel köfteyi ambalaj talimatına göre zeytinyağında pişir.
+3. Kırmızı lahana ve salatalığı doğra, havucu rendele.
+4. Yoğurt, tahin, limon suyu ve tuzu karıştır.
+5. Malzemeyi iki kaseye yerleştir.
+6. Tahinli yoğurt sosunu üzerine ekle.
+
+TARİF: Yumurtalı Avokadolu Bowl
+ÖĞÜN: ÖĞLE
+SÜRE: 20 dakika
+MALZEMELER:
+
+- yumurta | 4 | adet
+- avokado | 1 | adet
+- pilavlık bulgur | 80 | g
+- domates | 1 | adet
+- salatalık | 1 | adet
+- roka | 50 | g
+- zeytinyağı | 1 | yemek kaşığı
+- limon suyu | 2 | yemek kaşığı
+- su | 200 | ml
+- tuz | 0,25 | tatlı kaşığı
+- karabiber | 0,25 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Pilavlık bulguru suyla pişir.
+2. Yumurtayı tamamen katılaşana kadar haşla.
+3. Avokado, domates ve salatalığı doğra.
+4. Bütün malzemeyi iki kaseye yerleştir.
+5. Zeytinyağı, limon suyu, tuz ve karabiberle sos hazırlayıp ekle.
+
+TARİF: Soya Soslu Sebzeli Noodle
+ÖĞÜN: AKŞAM
+SÜRE: 20 dakika
+MALZEMELER:
+
+- yumurtasız noodle | 160 | g
+- havuç | 1 | adet
+- kabak | 1 | adet
+- kırmızı biber | 1 | adet
+- mantar | 150 | g
+- sarımsak | 2 | diş
+- soya sosu | 2 | yemek kaşığı
+- zeytinyağı | 1 | yemek kaşığı
+- susam | 1 | yemek kaşığı
+- su | 1500 | ml
+- karabiber | 0,25 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Yumurtasız noodle makarnayı suda ambalaj talimatına göre haşla.
+2. Sebzeyi ince şeritler halinde doğra.
+3. Sarımsak ve sebzeyi zeytinyağında yüksek ateşte sotele.
+4. Süzülmüş noodle, soya sosu ve karabiberi ekle.
+5. 2 dakika karıştırarak pişir ve susamla servis et.
+
+TARİF: Bitkisel Kıymalı Noodle
+ÖĞÜN: AKŞAM
+SÜRE: 25 dakika
+MALZEMELER:
+
+- yumurtasız noodle | 160 | g
+- bitkisel kıyma | 200 | g
+- havuç | 1 | adet
+- kırmızı biber | 1 | adet
+- mantar | 100 | g
+- sarımsak | 2 | diş
+- soya sosu | 2 | yemek kaşığı
+- zeytinyağı | 1 | yemek kaşığı
+- susam | 1 | yemek kaşığı
+- su | 1500 | ml
+- pul biber | 0,5 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Yumurtasız noodle makarnayı suda ambalaj talimatına göre haşla.
+2. Bitkisel kıymayı zeytinyağında ambalaj talimatına göre pişir.
+3. Doğranmış havuç, kırmızı biber, mantar ve sarımsağı ekleyip sotele.
+4. Süzülmüş noodle, soya sosu ve pul biberi ekle.
+5. 2 dakika karıştırarak pişir ve susamla servis et.
+
+TARİF: Tahin Soslu Brokolili Noodle
+ÖĞÜN: ÖĞLE
+SÜRE: 20 dakika
+MALZEMELER:
+
+- yumurtasız noodle | 160 | g
+- brokoli | 200 | g
+- havuç | 1 | adet
+- sarımsak | 1 | diş
+- tahin | 2 | yemek kaşığı
+- soya sosu | 2 | yemek kaşığı
+- limon suyu | 1 | yemek kaşığı
+- zeytinyağı | 1 | yemek kaşığı
+- susam | 1 | tatlı kaşığı
+- su | 1550 | ml
+
+YAPILIŞI:
+
+1. Yumurtasız noodle makarnayı 1500 ml suda ambalaj talimatına göre haşla.
+2. Brokoli, havuç ve sarımsağı doğrayıp zeytinyağında sotele.
+3. Tahin, soya sosu, limon suyu ve 50 ml suyu karıştır.
+4. Süzülmüş noodle ve sosu sebzeye ekle.
+5. 2 dakika karıştırarak pişir ve susamla servis et.
+
+TARİF: Yoğurtlu Kabak Kavurması
+ÖĞÜN: ÖĞLE
+SÜRE: 20 dakika
+MALZEMELER:
+
+- kabak | 3 | adet
+- yoğurt | 200 | g
+- sarımsak | 1 | diş
+- ceviz içi | 30 | g
+- zeytinyağı | 1 | yemek kaşığı
+- tuz | 0,5 | tatlı kaşığı
+- kuru nane | 1 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Kabağı rendele.
+2. Zeytinyağında suyunu çekene kadar kavur.
+3. Yoğurt, ezilmiş sarımsak ve tuzu karıştır.
+4. Kabak ılıdıktan sonra yoğurtla birleştir.
+5. Ceviz içi ve kuru nane ekle.
+
+TARİF: Fırında Tahin Soslu Karnabahar
+ÖĞÜN: AKŞAM
+SÜRE: 30 dakika
+MALZEMELER:
+
+- karnabahar | 450 | g
+- haşlanmış nohut | 150 | g
+- yoğurt | 150 | g
+- tahin | 1 | yemek kaşığı
+- limon suyu | 1 | yemek kaşığı
+- zeytinyağı | 2 | yemek kaşığı
+- sarımsak | 1 | diş
+- tuz | 0,5 | tatlı kaşığı
+- kimyon | 0,5 | tatlı kaşığı
+- pul biber | 0,5 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Fırını 220 dereceye ayarla.
+2. Karnabaharı küçük parçalara ayır.
+3. Karnabahar, haşlanmış nohut, zeytinyağı, kimyon, pul biber ve tuzu karıştır.
+4. Fırın tepsisine yayarak 20 dakika pişir.
+5. Yoğurt, tahin, limon suyu ve ezilmiş sarımsağı karıştır.
+6. Hazırlanan sosla birlikte servis et.
+
+TARİF: Mantarlı Sebzeli Bulgur Pilavı
+ÖĞÜN: AKŞAM
+SÜRE: 25 dakika
+MALZEMELER:
+
+- pilavlık bulgur | 150 | g
+- mantar | 200 | g
+- kırmızı biber | 1 | adet
+- kuru soğan | 1 | adet
+- haşlanmış yeşil mercimek | 100 | g
+- domates salçası | 1 | yemek kaşığı
+- zeytinyağı | 1 | yemek kaşığı
+- su | 350 | ml
+- tuz | 0,5 | tatlı kaşığı
+- karabiber | 0,25 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Kuru soğan, mantar ve kırmızı biberi doğra.
+2. Kuru soğanı zeytinyağında kavur.
+3. Mantar, kırmızı biber ve domates salçasını ekle.
+4. Pilavlık bulgur, haşlanmış yeşil mercimek, su, tuz ve karabiberi ilave et.
+5. Kısık ateşte suyunu çekene kadar pişir.
+
+TARİF: Bitkisel Kıymalı Kabak Yemeği
+ÖĞÜN: AKŞAM
+SÜRE: 25 dakika
+MALZEMELER:
+
+- bitkisel kıyma | 200 | g
+- kabak | 3 | adet
+- kuru soğan | 1 | adet
+- domates | 2 | adet
+- domates salçası | 1 | tatlı kaşığı
+- zeytinyağı | 1 | yemek kaşığı
+- su | 150 | ml
+- tuz | 0,5 | tatlı kaşığı
+- karabiber | 0,25 | tatlı kaşığı
+- kuru nane | 0,5 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Kuru soğanı doğrayıp zeytinyağında kavur.
+2. Bitkisel kıymayı ekleyip ambalaj talimatına göre pişir.
+3. Doğranmış kabak, domates ve domates salçasını ekle.
+4. Su, tuz, karabiber ve kuru naneyi ilave et.
+5. Orta ateşte 15 dakika pişir.
+
+TARİF: Baharatlı Çıtır Nohut
+ÖĞÜN: ARA ÖĞÜN
+SÜRE: 25 dakika
+MALZEMELER:
+
+- haşlanmış nohut | 200 | g
+- zeytinyağı | 1 | tatlı kaşığı
+- kimyon | 0,5 | tatlı kaşığı
+- pul biber | 0,5 | tatlı kaşığı
+- kırmızı toz biber | 0,5 | tatlı kaşığı
+- tuz | 0,25 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Haşlanmış nohudun suyunu süzüp kurula.
+2. Zeytinyağı, tuz ve baharatla karıştır.
+3. Airfryer cihazında 190 derecede 18-20 dakika pişir.
+4. Pişirme sırasında sepeti iki kez salla.
+
+TARİF: Humuslu Çıtır Sebze Çubuğu
+ÖĞÜN: ARA ÖĞÜN
+SÜRE: 10 dakika
+MALZEMELER:
+
+- haşlanmış nohut | 150 | g
+- tahin | 1 | yemek kaşığı
+- limon suyu | 2 | yemek kaşığı
+- sarımsak | 1 | diş
+- zeytinyağı | 1 | tatlı kaşığı
+- su | 30 | ml
+- havuç | 2 | adet
+- salatalık | 1 | adet
+- kırmızı biber | 1 | adet
+- tuz | 0,25 | tatlı kaşığı
+- kimyon | 0,25 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Haşlanmış nohut, tahin, limon suyu, sarımsak, zeytinyağı, su, tuz ve kimyonu blenderdan geçir.
+2. Havuç, salatalık ve kırmızı biberi uzun çubuklar halinde doğra.
+3. Humusu sebze çubuklarıyla servis et.
+
+TARİF: Çıtır Lavaş Cipsi ve Yoğurtlu Dip Sos
+ÖĞÜN: ARA ÖĞÜN
+SÜRE: 15 dakika
+MALZEMELER:
+
+- tam buğday lavaş | 1 | adet
+- yoğurt | 150 | g
+- zeytinyağı | 1 | tatlı kaşığı
+- sarımsak | 1 | diş
+- kuru nane | 0,5 | tatlı kaşığı
+- kırmızı toz biber | 0,5 | tatlı kaşığı
+- tuz | 0,25 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Tam buğday lavaşı üçgen parçalar halinde kes.
+2. Zeytinyağı ve kırmızı toz biberle karıştır.
+3. Airfryer cihazında 180 derecede 6-8 dakika pişir.
+4. Yoğurt, ezilmiş sarımsak, kuru nane ve tuzu karıştır.
+5. Lavaş cipsini yoğurtlu sosla servis et.
+
+TARİF: Tuzlu Kabak ve Yulaf Muffin
+ÖĞÜN: ARA ÖĞÜN
+SÜRE: 30 dakika
+MALZEMELER:
+
+- kabak | 1 | adet
+- yumurta | 2 | adet
+- yulaf ezmesi | 60 | g
+- yoğurt | 2 | yemek kaşığı
+- zeytinyağı | 1 | tatlı kaşığı
+- kabartma tozu | 0,5 | tatlı kaşığı
+- dereotu | 10 | g
+- tuz | 0,25 | tatlı kaşığı
+- karabiber | 0,25 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Fırını 190 dereceye ayarla.
+2. Kabağı rendeleyip fazla suyunu sık.
+3. Bütün malzemeyi bir kasede karıştır.
+4. Karışımı 4 muffin kalıbına paylaştır.
+5. Fırında 20 dakika pişir.
+
+TARİF: Baharatlı Ev Yapımı Patlamış Mısır
+ÖĞÜN: ARA ÖĞÜN
+SÜRE: 10 dakika
+MALZEMELER:
+
+- patlamalık mısır | 50 | g
+- zeytinyağı | 1 | tatlı kaşığı
+- kırmızı toz biber | 0,25 | tatlı kaşığı
+- kuru nane | 0,5 | tatlı kaşığı
+- tuz | 0,25 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Zeytinyağını kapaklı tencerede ısıt.
+2. Patlamalık mısırı ekleyip kapağı kapat.
+3. Tencereyi ara sıra sallayarak mısırı patlat.
+4. Patlama sesi kesilince ocaktan al.
+5. Tuz, kırmızı toz biber ve kuru naneyle karıştır.
+
+TARİF: Yoğurtlu Cevizli Salatalık Lokması
+ÖĞÜN: ARA ÖĞÜN
+SÜRE: 10 dakika
+MALZEMELER:
+
+- salatalık | 2 | adet
+- süzme yoğurt | 100 | g
+- ceviz içi | 20 | g
+- dereotu | 5 | g
+- zeytinyağı | 1 | tatlı kaşığı
+- tuz | 0,25 | tatlı kaşığı
+- pul biber | 0,25 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Salatalığı kalın halkalar halinde kes.
+2. Süzme yoğurt, doğranmış dereotu, zeytinyağı ve tuzu karıştır.
+3. Salatalık halkasının üzerine yoğurtlu karışımdan yerleştir.
+4. Ceviz içi ve pul biberle tamamla.
+
+TARİF: Peynirli Menemen
+ÖĞÜN: KAHVALTI
+SÜRE: 15 dakika
+MALZEMELER:
+
+- yumurta | 4 | adet
+- domates | 3 | adet
+- sivri biber | 3 | adet
+- beyaz peynir | 60 | g
+- zeytinyağı | 1 | yemek kaşığı
+- tuz | 0,25 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Biberleri doğrayıp zeytinyağında 3 dakika kavur.
+2. Rendelenmiş domatesi ekle, suyunu çekene kadar pişir.
+3. Yumurtaları kırıp karıştır, tamamen pişir.
+4. Ufalanmış beyaz peyniri ekleyip ocaktan al.
+
+TARİF: Wasa Kahvaltı Tabağı
+ÖĞÜN: KAHVALTI
+SÜRE: 10 dakika
+MALZEMELER:
+
+- wasa tam tahıllı gevrek ekmek | 4 | adet
+- beyaz peynir | 80 | g
+- domates | 1 | adet
+- salatalık | 1 | adet
+- siyah zeytin | 10 | adet
+- ceviz içi | 20 | g
+
+YAPILIŞI:
+
+1. Domates ve salatalığı dilimle.
+2. Wasa'ların üzerine peynir ve sebzeleri yerleştir.
+3. Zeytin ve cevizle tabağa al.
+
+TARİF: Bitkisel Salamlı Tam Tahıllı Sandviç
+ÖĞÜN: KAHVALTI
+SÜRE: 10 dakika
+MALZEMELER:
+
+- mestemacher tam tahıllı ekmek | 4 | dilim
+- eat vappy bitkisel salam | 80 | g
+- kaşar peyniri | 40 | g
+- domates | 1 | adet
+- marul | 4 | yaprak
+- hardal | 1 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Ekmekleri istersen tavada hafifçe ısıt.
+2. Hardalı ekmeklere sür.
+3. Salam, kaşar, domates ve marulu yerleştirip kapat.
+
+TARİF: Spirulinalı Muzlu Kefir Smoothie
+ÖĞÜN: ARA ÖĞÜN
+SÜRE: 5 dakika
+MALZEMELER:
+
+- sade kefir | 400 | ml
+- muz | 1 | adet
+- spirulina tozu | 1 | tatlı kaşığı
+- yulaf ezmesi | 2 | yemek kaşığı
+- ıspanak | 30 | g
+
+YAPILIŞI:
+
+1. Bütün malzemeyi blendera ekle.
+2. Pürüzsüz kıvam alana kadar karıştır.
+3. İki bardağa paylaştır.
+
+TARİF: Erişteli Yeşil Mercimek Çorbası
+ÖĞÜN: ÖĞLE
+SÜRE: 45 dakika
+MALZEMELER:
+
+- yeşil mercimek | 200 | g
+- erişte | 60 | g
+- kuru soğan | 1 | adet
+- domates salçası | 1 | yemek kaşığı
+- zeytinyağı | 2 | yemek kaşığı
+- su | 1500 | ml
+- tuz | 1 | tatlı kaşığı
+- kuru nane | 1 | tatlı kaşığı
+- pul biber | 0,5 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Yeşil mercimeği yıka, suyla 25 dakika haşla.
+2. Kuru soğanı zeytinyağında kavur, salçayı ekle.
+3. Kavrulan soğanı mercimeğe ekle, tuzla kaynat.
+4. Erişteyi ekleyip yumuşayana kadar pişir.
+5. Kuru nane ve pul biberle servis et.
+
+TARİF: Ev Yapımı Çiğ Köfte
+ÖĞÜN: ÖĞLE
+SÜRE: 40 dakika
+MALZEMELER:
+
+- ince bulgur | 250 | g
+- sıcak su | 150 | ml
+- biber salçası | 2 | yemek kaşığı
+- domates salçası | 1 | yemek kaşığı
+- isot | 2 | yemek kaşığı
+- kuru soğan | 1 | adet
+- sarımsak | 2 | diş
+- nar ekşisi | 2 | yemek kaşığı
+- zeytinyağı | 3 | yemek kaşığı
+- maydanoz | 1 | demet
+- yeşil soğan | 4 | dal
+- kimyon | 1 | tatlı kaşığı
+- tuz | 1 | tatlı kaşığı
+- marul | 1 | adet
+- limon | 1 | adet
+
+YAPILIŞI:
+
+1. İnce bulguru sıcak suyla ıslatıp 10 dakika beklet.
+2. Rendelenmiş soğan, sarımsak, salçalar, isot, kimyon ve tuzu ekle.
+3. 15 dakika iyice yoğur.
+4. Zeytinyağı ve nar ekşisini ekleyip yoğurmaya devam et.
+5. İnce kıyılmış maydanoz ve yeşil soğanı karıştır.
+6. Şekil verip marul ve limonla servis et.
+
+TARİF: Ev Yapımı Mercimek Cipsi
+ÖĞÜN: ARA ÖĞÜN
+SÜRE: 35 dakika + 4 saat ıslatma
+MALZEMELER:
+
+- kırmızı mercimek | 150 | g
+- su | 200 | ml
+- zeytinyağı | 1 | yemek kaşığı
+- tuz | 0,5 | tatlı kaşığı
+- kimyon | 0,5 | tatlı kaşığı
+- pul biber | 0,5 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Kırmızı mercimeği 4 saat suda beklet, süz.
+2. Su, zeytinyağı, tuz ve baharatla blenderdan geçir.
+3. Yağlı kağıt serili tepsiye ince bir tabaka halinde yay.
+4. 180 derece fırında 15 dakika pişir, üçgenler halinde kes.
+5. Çıtırlaşana kadar 10-15 dakika daha pişir.
+
+TARİF: Veggy Kıymalı Patates Yemeği
+ÖĞÜN: AKŞAM
+SÜRE: 35 dakika
+MALZEMELER:
+
+- bitkisel kıyma | 200 | g
+- patates | 3 | adet
+- kuru soğan | 1 | adet
+- domates salçası | 1 | yemek kaşığı
+- biber salçası | 1 | tatlı kaşığı
+- zeytinyağı | 2 | yemek kaşığı
+- su | 400 | ml
+- tuz | 0,5 | tatlı kaşığı
+- karabiber | 0,25 | tatlı kaşığı
+- pul biber | 0,5 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Kuru soğanı doğrayıp zeytinyağında kavur.
+2. Bitkisel kıymayı ekleyip ambalaj talimatına göre pişir.
+3. Salçaları ekleyip karıştır.
+4. Küp doğranmış patates, su, tuz ve baharatı ekle.
+5. Patates yumuşayana kadar yaklaşık 20 dakika pişir.
+
+TARİF: Nohutlu Pirinç Pilavı ve Cacık
+ÖĞÜN: ÖĞLE
+SÜRE: 30 dakika
+MALZEMELER:
+
+- pirinç | 150 | g
+- haşlanmış nohut | 150 | g
+- tereyağı | 1 | yemek kaşığı
+- su | 300 | ml
+- tuz | 0,5 | tatlı kaşığı
+- yoğurt | 200 | g
+- salatalık | 1 | adet
+- sarımsak | 1 | diş
+- kuru nane | 0,5 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Pirinci yıkayıp süz.
+2. Tereyağında pirinç ve nohudu 2 dakika kavur.
+3. Sıcak su ve tuzu ekle, kısık ateşte suyunu çekene kadar pişir.
+4. Salatalığı rendele, yoğurt, ezilmiş sarımsak ve naneyle karıştır.
+5. Pilavı cacıkla servis et.
+
+TARİF: Kefir ve Ceviz
+ÖĞÜN: GECE
+SÜRE: 2 dakika
+MALZEMELER:
+
+- sade kefir | 400 | ml
+- ceviz içi | 20 | g
+- tarçın | 0,25 | tatlı kaşığı
+
+YAPILIŞI:
+
+1. Kefiri iki bardağa paylaştır, tarçın serp.
+2. Cevizle birlikte servis et.
+
+TARİF: Wasa ve Peynir
+ÖĞÜN: GECE
+SÜRE: 3 dakika
+MALZEMELER:
+
+- wasa tam tahıllı gevrek ekmek | 2 | adet
+- beyaz peynir | 40 | g
+- salatalık | 1 | adet
+
+YAPILIŞI:
+
+1. Salatalığı dilimle.
+2. Wasa'ların üzerine peynir ve salatalık yerleştir.
+</script>
+
+<script>
+/* =========================================================
+   1) SABİT BİLGİLER: öğünler ve gün/ay adları
+   ========================================================= */
+const OGUNLER = [
+  { anahtar: "kahvalti", ad: "Sabah içeceği", saat: "08:00" },
+  { anahtar: "ara1",     ad: "Kahvaltı",  saat: "10:30" },
+  { anahtar: "ogle",     ad: "Öğle",      saat: "13:00" },
+  { anahtar: "ara2",     ad: "Ara öğün",  saat: "16:00" },
+  { anahtar: "aksam",    ad: "Akşam",     saat: "19:00" },
+  { anahtar: "gece",     ad: "Gece",      saat: "21:30" }
+];
+const GUN_ADLARI = ["Pazartesi","Salı","Çarşamba","Perşembe","Cuma","Cumartesi","Pazar"];
+const AY_ADLARI = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz",
+                   "Ağustos","Eylül","Ekim","Kasım","Aralık"];
+
+/* =========================================================
+   2) TARİFLER
+   Tarifler yukarıdaki <script type="text/plain"> kutusunda düz metin olarak duruyor.
+   Biçim ChatGPT'nin kullandığı biçimin aynısı:
+     TARİF: ad / ÖĞÜN: ... / SÜRE: ... / MALZEMELER: "- ad | miktar | birim" / YAPILIŞI: "1. adım"
+   Aşağıdaki tarifCoz() bu metni okuyup her tarifi bir nesneye çeviriyor.
+   Aşama 4'teki "yapıştırarak tarif ekleme" de aynı fonksiyonu kullanacak.
+   ========================================================= */
+
+// Türkçe harfli adı kimliğe çevirir: "Peynirli Menemen" -> "peynirli-menemen"
+function kimlikYap(ad) {
+  const harita = { "ç":"c","ğ":"g","ı":"i","ö":"o","ş":"s","ü":"u","â":"a","î":"i","û":"u" };
+  return ad.toLocaleLowerCase("tr").replace(/[çğıöşüâîû]/g, h => harita[h])
+           .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+// Düz metni tarif nesnelerine çevirir
+function tarifCoz(metin) {
+  const sonuc = {};
+  const parcalar = metin.split(/^\s*TARİF:/m).slice(1); // her "TARİF:" yeni bir tarif başlatır
+  for (const parca of parcalar) {
+    const satirlar = parca.split("\n").map(s => s.replace(/\\\s*$/, "").trim());
+    const tarif = { ad: satirlar[0], ogun: "", sure: "", malzemeler: [], yapilis: [] };
+    let bolum = "";
+    for (const satir of satirlar.slice(1)) {
+      if (!satir) continue;
+      if (/^ÖĞÜN:/i.test(satir))       { tarif.ogun = satir.slice(5).trim().toLocaleLowerCase("tr"); continue; }
+      if (/^SÜRE:/i.test(satir))       { tarif.sure = satir.slice(5).trim(); continue; }
+      if (/^MALZEMELER:/i.test(satir)) { bolum = "m"; continue; }
+      if (/^YAPILI/i.test(satir))      { bolum = "y"; continue; }
+      if (bolum === "m" && satir.startsWith("-")) {
+        const [ad, miktar, birim] = satir.slice(1).split("|").map(x => (x || "").trim());
+        tarif.malzemeler.push({ ad, miktar: Number(miktar.replace(",", ".")) || 0, birim });
+      } else if (bolum === "y") {
+        tarif.yapilis.push(satir.replace(/^\d+[.)]\s*/, ""));
+      }
+    }
+    sonuc[kimlikYap(tarif.ad)] = tarif;
+  }
+  return sonuc;
+}
+
+const TARIFLER = tarifCoz(document.getElementById("tarif-metni").textContent);
+
+/* Örnek haftalık düzen (sadece başlangıç için).
+   Sıra: Pazartesi, Salı, Çarşamba, Perşembe, Cuma, Cumartesi, Pazar.
+   Aynı yemek art arda iki gün gelmiyor; makarna/erişte haftada en fazla 2 kez. */
+const ORNEK_HAFTA = {
+  // 08:00 — sabahları sıvı besin (kefirli smoothie'ler)
+  kahvalti: ["Çilekli Muzlu Kefir Smoothie", "Orman Meyveli Kefir Smoothie", "Spirulinalı Muzlu Kefir Smoothie",
+             "Şeftalili Tarçınlı Kefir Smoothie", "Çilekli Muzlu Kefir Smoothie", "Orman Meyveli Kefir Smoothie", "Spirulinalı Muzlu Kefir Smoothie"],
+  // 10:30 — katı kahvaltı
+  ara1:     ["Sebzeli Mantarlı Omlet", "Wasa Kahvaltı Tabağı", "Avokadolu Yumurtalı Çıtır Ekmek",
+             "Peynirli Menemen", "Bitkisel Salamlı Tam Tahıllı Sandviç", "Avokadolu Yumurtalı Çıtır Ekmek", "Peynirli Menemen"],
+  ogle:     ["Çıtır Nohutlu Akdeniz Bowl", "Yoğurtlu Kabak Kavurması", "Erişteli Yeşil Mercimek Çorbası",
+             "Bitkisel Köfteli Renkli Bowl", "Yumurtalı Avokadolu Bowl", "Ev Yapımı Çiğ Köfte", "Nohutlu Pirinç Pilavı ve Cacık"],
+  ara2:     ["Baharatlı Çıtır Nohut", "Tuzlu Kabak ve Yulaf Muffin", "Ev Yapımı Mercimek Cipsi",
+             "Baharatlı Ev Yapımı Patlamış Mısır", "Humuslu Çıtır Sebze Çubuğu", "Çıtır Lavaş Cipsi ve Yoğurtlu Dip Sos", "Ev Yapımı Mercimek Cipsi"],
+  aksam:    ["Veggy Kıymalı Patates Yemeği", "Nohutlu Sebzeli Sulu Yemek", "Zeytinyağlı Bezelye Yemeği",
+             "Soya Soslu Sebzeli Noodle", "Fırında Tahin Soslu Karnabahar", "Mantarlı Sebzeli Bulgur Pilavı", "Bitkisel Kıymalı Kabak Yemeği"],
+  gece:     ["Kefir ve Ceviz", "Wasa ve Peynir", "Kefir ve Ceviz",
+             "Wasa ve Peynir", "Kefir ve Ceviz", "Wasa ve Peynir", "Yoğurtlu Cevizli Salatalık Lokması"]
+};
+
+/* =========================================================
+   3) PLAN VERİSİ
+   Şekli: { "2026-12-21": { kahvalti: { tarif: "menemen" }, ... } }
+   Aşama 1'de plan boş, ekranda örnek yemekler görünür.
+   Aşama 2'de düzenleme ve iPad hafızasına kayıt (localStorage) eklenecek.
+   ========================================================= */
+let plan = {};
+
+/* =========================================================
+   4) TARİH YARDIMCILARI
+   ========================================================= */
+// Tarihi "2026-12-21" biçimine çevirir (iPad'in yerel saatine göre)
+function tarihAnahtari(t) {
+  const a = String(t.getMonth() + 1).padStart(2, "0");
+  const g = String(t.getDate()).padStart(2, "0");
+  return t.getFullYear() + "-" + a + "-" + g;
+}
+// Verilen tarihin haftasının Pazartesi gününü bulur
+function haftaBasi(t) {
+  const p = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+  const kacGunGeri = (p.getDay() + 6) % 7; // JS'de Pazar=0, biz Pazartesi=0 istiyoruz
+  p.setDate(p.getDate() - kacGunGeri);
+  return p;
+}
+function gunEkle(t, n) {
+  const y = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+  y.setDate(y.getDate() + n);
+  return y;
+}
+function ayniGun(a, b) { return tarihAnahtari(a) === tarihAnahtari(b); }
+function gunSirasi(t) { return (t.getDay() + 6) % 7; } // 0=Pzt ... 5=Cmt, 6=Paz
+
+/* =========================================================
+   5) BİR GÜNÜN BİR ÖĞÜNÜNDE NE VAR?
+   Önce kayıtlı plana bakar. Yoksa örnek sıradan bir yemek seçer.
+   ========================================================= */
+function ogundekiTarif(tarih, ogunAnahtari) {
+  const gunPlani = plan[tarihAnahtari(tarih)];
+  if (gunPlani && gunPlani[ogunAnahtari]) return gunPlani[ogunAnahtari].tarif;
+  return kimlikYap(ORNEK_HAFTA[ogunAnahtari][gunSirasi(tarih)]);
+}
+
+// Kimliği verilen tarifin adını güvenle döndürür (bulunamazsa uyarı yazar)
+function tarifAdi(id) {
+  return TARIFLER[id] ? TARIFLER[id].ad : "⚠︎ Tarif bulunamadı";
+}
+
+// Metni HTML'e koymadan önce zararsız hale getirir (ileride elle eklenen tarifler için)
+function guvenli(m) {
+  return String(m).replace(/[&<>"']/g, h => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[h]));
+}
+
+/* =========================================================
+   6) EKRAN DURUMU: hangi ekrandayız, hangi hafta/gün seçili
+   ========================================================= */
+const durum = {
+  ekran: "hafta",            // "hafta" ya da "gun"
+  hafta: haftaBasi(new Date()),
+  gun: new Date()
+};
+
+/* =========================================================
+   7) EKRANLARI ÇİZEN FONKSİYONLAR
+   ========================================================= */
+const kutu = document.getElementById("uygulama");
+
+function haftaEkrani() {
+  const bas = durum.hafta;
+  const son = gunEkle(bas, 6);
+  const baslik = bas.getMonth() === son.getMonth()
+    ? bas.getDate() + "–" + son.getDate() + " " + AY_ADLARI[bas.getMonth()]
+    : bas.getDate() + " " + AY_ADLARI[bas.getMonth()] + " – " + son.getDate() + " " + AY_ADLARI[son.getMonth()];
+
+  let html = `
+    <div class="ust">
+      <h1>${baslik}<small>${son.getFullYear()} · Haftalık plan</small></h1>
+      <button class="dugme ok" data-is="onceki-hafta" aria-label="Önceki hafta">‹</button>
+      <button class="dugme" data-is="bugun">Bugün</button>
+      <button class="dugme ok" data-is="sonraki-hafta" aria-label="Sonraki hafta">›</button>
+    </div>
+    <div class="hafta">`;
+
+  for (let i = 0; i < 7; i++) {
+    const t = gunEkle(bas, i);
+    const bugunMu = ayniGun(t, new Date());
+    let etiketler = "";
+    if (bugunMu) etiketler += `<span class="etiket bugun">Bugün</span> `;
+    if (gunSirasi(t) === 5) etiketler += `<span class="etiket alisveris">🛒 Alışveriş günü</span>`;
+
+    let liste = "";
+    for (const o of OGUNLER) {
+      liste += `<li><span class="saat">${o.saat}</span><span class="ad">${guvenli(tarifAdi(ogundekiTarif(t, o.anahtar)))}</span></li>`;
+    }
+    html += `
+      <button class="gun-kart ${bugunMu ? "bugun" : ""}" data-is="gun-ac" data-tarih="${tarihAnahtari(t)}">
+        <div class="gun-bas">
+          <span class="gun-ad">${GUN_ADLARI[i]}</span>
+          <span class="gun-tarih">${t.getDate()} ${AY_ADLARI[t.getMonth()]}</span>
+        </div>
+        ${etiketler ? `<div>${etiketler}</div>` : ""}
+        <ul class="mini-liste">${liste}</ul>
+      </button>`;
+  }
+  html += `</div>`;
+  return html;
+}
+
+function gunEkrani() {
+  const t = durum.gun;
+  const bugunMu = ayniGun(t, new Date());
+  let html = `
+    <div class="ust">
+      <button class="dugme" data-is="haftaya-don">‹ Hafta</button>
+      <h1>${GUN_ADLARI[gunSirasi(t)]}, ${t.getDate()} ${AY_ADLARI[t.getMonth()]}
+        <small>${bugunMu ? "Bugün" : t.getFullYear()}${gunSirasi(t) === 5 ? " · 🛒 Alışveriş günü" : ""}</small></h1>
+      <button class="dugme ok" data-is="onceki-gun" aria-label="Önceki gün">‹</button>
+      <button class="dugme ok" data-is="sonraki-gun" aria-label="Sonraki gün">›</button>
+    </div>
+    <div class="ogunler">`;
+
+  for (const o of OGUNLER) {
+    const id = ogundekiTarif(t, o.anahtar);
+    html += `
+      <div class="ogun">
+        <div class="ogun-sol">
+          <div class="ogun-ad">${o.ad}</div>
+          <div class="ogun-saat">${o.saat}</div>
+        </div>
+        <button class="yemek" data-is="tarif-ac" data-tarif="${id}">
+          <span>${guvenli(tarifAdi(id))}</span><span class="ok-isaret">›</span>
+        </button>
+      </div>`;
+  }
+  html += `</div>`;
+  return html;
+}
+
+function ciz() {
+  kutu.innerHTML = durum.ekran === "hafta" ? haftaEkrani() : gunEkrani();
+  window.scrollTo(0, 0);
+}
+
+/* =========================================================
+   8) DOKUNMALARI YAKALAMA
+   Her düğmede data-is="..." yazıyor. Burada hangi işin yapılacağına bakıyoruz.
+   ========================================================= */
+kutu.addEventListener("click", function (olay) {
+  const d = olay.target.closest("[data-is]");
+  if (!d) return;
+  const is = d.dataset.is;
+
+  if (is === "onceki-hafta")  durum.hafta = gunEkle(durum.hafta, -7);
+  if (is === "sonraki-hafta") durum.hafta = gunEkle(durum.hafta, 7);
+  if (is === "bugun")         durum.hafta = haftaBasi(new Date());
+  if (is === "gun-ac") {
+    const [y, a, g] = d.dataset.tarih.split("-").map(Number);
+    durum.gun = new Date(y, a - 1, g);
+    durum.ekran = "gun";
+  }
+  if (is === "haftaya-don") {
+    durum.hafta = haftaBasi(durum.gun);
+    durum.ekran = "hafta";
+  }
+  if (is === "onceki-gun")  durum.gun = gunEkle(durum.gun, -1);
+  if (is === "sonraki-gun") durum.gun = gunEkle(durum.gun, 1);
+  if (is === "tarif-ac") {
+    balonGoster(tarifAdi(d.dataset.tarif) + ": tarif ekranı Aşama 2'de gelecek");
+    return; // ekranı yeniden çizmeye gerek yok
+  }
+  ciz();
+});
+
+let balonZamani;
+function balonGoster(metin) {
+  const b = document.getElementById("balon");
+  b.textContent = metin;
+  b.classList.add("goster");
+  clearTimeout(balonZamani);
+  balonZamani = setTimeout(() => b.classList.remove("goster"), 2200);
+}
+
+/* Uygulamayı başlat */
+ciz();
+
+/* İnternetsiz çalışma: service worker'ı kaydet.
+   Claude önizlemesinde buna izin yok, orada sessizce atlanır. */
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>

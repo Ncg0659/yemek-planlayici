@@ -1,0 +1,34 @@
+/* SERVICE WORKER: uygulamanın internetsiz çalışmasını sağlar.
+   İlk açılışta dosyaları iPad'e kopyalar (önbellek), sonra oradan açar.
+   Uygulamayı güncellediğimizde SURUM'ü bir artırırız. Böylece iPad yeni dosyaları alır. */
+const SURUM = "yemek-v1";
+const DOSYALAR = ["./", "./index.html", "./manifest.json",
+                  "./apple-touch-icon.png", "./icon-192.png", "./icon-512.png"];
+
+// Kurulum: dosyaları önbelleğe koy
+self.addEventListener("install", olay => {
+  olay.waitUntil(caches.open(SURUM).then(c => c.addAll(DOSYALAR)));
+  self.skipWaiting();
+});
+
+// Etkinleşme: eski sürümlerin önbelleğini sil
+self.addEventListener("activate", olay => {
+  olay.waitUntil(
+    caches.keys().then(adlar => Promise.all(adlar.filter(a => a !== SURUM).map(a => caches.delete(a))))
+  );
+  self.clients.claim();
+});
+
+// Her istek: önce internetten taze olanı dene, olmazsa önbellekten ver
+self.addEventListener("fetch", olay => {
+  if (olay.request.method !== "GET") return;
+  olay.respondWith(
+    fetch(olay.request)
+      .then(cevap => {
+        const kopya = cevap.clone();
+        caches.open(SURUM).then(c => c.put(olay.request, kopya));
+        return cevap;
+      })
+      .catch(() => caches.match(olay.request, { ignoreSearch: true }).then(c => c || caches.match("./index.html")))
+  );
+});
