@@ -3184,6 +3184,7 @@ YAPILIŞI:
 TARİF: Mercimekli Fırın Köfte
 ÖĞÜN: ÖĞLE
 SÜRE: 40 dakika
+KAYNAK: Claude
 MALZEMELER:
 - kırmızı mercimek | 100 | g
 - ince bulgur | 80 | g
@@ -3204,6 +3205,7 @@ YAPILIŞI:
 TARİF: Nohutlu Sebze Köftesi
 ÖĞÜN: AKŞAM
 SÜRE: 30 dakika
+KAYNAK: Claude
 MALZEMELER:
 - haşlanmış nohut | 250 | g
 - havuç | 1 | adet
@@ -3223,6 +3225,7 @@ YAPILIŞI:
 TARİF: Mantarlı Bulgur Köftesi ve Yoğurt
 ÖĞÜN: AKŞAM
 SÜRE: 35 dakika
+KAYNAK: Claude
 MALZEMELER:
 - pilavlık bulgur | 120 | g
 - su | 250 | ml
@@ -3244,6 +3247,7 @@ YAPILIŞI:
 TARİF: Kremasız Fırın Sebzeli Domates Çorbası
 ÖĞÜN: ÖĞLE
 SÜRE: 40 dakika
+KAYNAK: Claude
 MALZEMELER:
 - domates | 5 | adet
 - kırmızı biber | 1 | adet
@@ -3262,6 +3266,7 @@ YAPILIŞI:
 TARİF: Ispanaklı Peynirli Yumurta Kapları
 ÖĞÜN: KAHVALTI
 SÜRE: 25 dakika
+KAYNAK: Claude
 MALZEMELER:
 - yumurta | 4 | adet
 - ıspanak | 100 | g
@@ -3278,6 +3283,7 @@ YAPILIŞI:
 TARİF: Tahinli Muzlu Yulaf Kasesi
 ÖĞÜN: KAHVALTI
 SÜRE: 10 dakika
+KAYNAK: Claude
 MALZEMELER:
 - yulaf ezmesi | 80 | g
 - süt | 300 | ml
@@ -3293,6 +3299,7 @@ YAPILIŞI:
 TARİF: Fırında Sebzeli Nohut Tepsisi
 ÖĞÜN: AKŞAM
 SÜRE: 35 dakika
+KAYNAK: Claude
 MALZEMELER:
 - haşlanmış nohut | 250 | g
 - patates | 2 | adet
@@ -3311,6 +3318,7 @@ YAPILIŞI:
 TARİF: Fırın Mercimek Topları ve Domates Sosu
 ÖĞÜN: ARA ÖĞÜN
 SÜRE: 30 dakika
+KAYNAK: Claude
 MALZEMELER:
 - haşlanmış yeşil mercimek | 200 | g
 - yulaf ezmesi | 40 | g
@@ -3329,6 +3337,7 @@ YAPILIŞI:
 TARİF: Yoğurtlu Havuç Tarator
 ÖĞÜN: ARA ÖĞÜN
 SÜRE: 15 dakika
+KAYNAK: Claude
 MALZEMELER:
 - havuç | 3 | adet
 - süzme yoğurt | 150 | g
@@ -3344,6 +3353,7 @@ YAPILIŞI:
 TARİF: Kayısılı Bademli Kefir Smoothie
 ÖĞÜN: SABAH İÇECEĞİ
 SÜRE: 5 dakika
+KAYNAK: Claude
 MALZEMELER:
 - sade kefir | 400 | ml
 - kuru kayısı | 40 | g
@@ -3983,7 +3993,7 @@ function tarifAdi(id) {
 }
 
 // Tarifin kaynağı varsa küçük rozet: "Jamie Oliver esintili"
-function kaynakRozeti(t) { return t && t.kaynak ? `<span class="kaynak">${guvenli(t.kaynak)} esintili</span>` : ""; }
+function kaynakRozeti(t) { return t && t.kaynak ? `<span class="kaynak">${guvenli(t.kaynak)} ${/^(chatgpt|claude)$/i.test(t.kaynak) ? "tarifi" : "esintili"}</span>` : ""; }
 
 // Metni HTML'e koymadan önce zararsız hale getirir (ileride elle eklenen tarifler için)
 function guvenli(m) {
