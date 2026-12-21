@@ -78,6 +78,31 @@
     background: var(--yazi); color: #fff; padding: 12px 18px; border-radius: 14px;
     font-size: 15px; pointer-events: none; max-width: 90vw; text-align: center; }
   .balon.goster { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ---------- TARİF EKRANI ---------- */
+  .tarif { display: grid; gap: 16px; max-width: 760px; }
+  .not { font-size: 14px; font-weight: 600; padding: 8px 12px; border-radius: 12px; background: #FFF3DC; color: #8A5A00; }
+  .kutu-bolum { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 18px; padding: 16px; }
+  .bolum-bas { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .bolum-bas h2 { font-size: 19px; margin: 0; }
+  .dugme.kucuk { height: 40px; font-size: 15px; padding: 0 14px; border-radius: 12px; }
+  .malz { list-style: none; margin: 0; padding: 0; }
+  .malz li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--cizgi); font-size: 17px; }
+  .malz li:first-child { border-top: 0; }
+  .m-miktar { color: var(--soluk); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .adimlar { margin: 0; padding-left: 22px; display: grid; gap: 10px; font-size: 17px; line-height: 1.45; }
+  .satirlar { display: grid; gap: 8px; }
+  .satir { display: grid; grid-template-columns: minmax(0, 1fr) 76px 128px 48px; gap: 8px; }
+  .satir input { height: 48px; min-width: 0; padding: 0 12px; border: 1px solid var(--cizgi); border-radius: 12px;
+    font: inherit; font-size: 17px; background: var(--zemin); color: var(--yazi); }
+  .satir input:focus { outline: 2px solid var(--vurgu); background: #fff; }
+  .dugme.sil { padding: 0; color: var(--vurgu); }
+  .dugme.ekle { margin-top: 10px; width: 100%; color: var(--vurgu); }
+  .dugme.birincil { background: var(--vurgu); color: #fff; border-color: var(--vurgu); }
+  .dugme.geri-al { color: var(--vurgu); }
+  .alt-cubuk { position: sticky; bottom: calc(8px + env(safe-area-inset-bottom)); display: flex; gap: 10px; padding: 10px;
+    background: rgba(251,247,240,0.96); border: 1px solid var(--cizgi); border-radius: 18px; }
+  .alt-cubuk .dugme { flex: 1; }
 </style>
 </head>
 <body>
@@ -949,10 +974,30 @@ const ORNEK_HAFTA = {
 /* =========================================================
    3) PLAN VERİSİ
    Şekli: { "2026-12-21": { kahvalti: { tarif: "menemen" }, ... } }
-   Aşama 1'de plan boş, ekranda örnek yemekler görünür.
-   Aşama 2'de düzenleme ve iPad hafızasına kayıt (localStorage) eklenecek.
+   Aşama 1'de plan boş, ekranda örnek yemekler görünür (plan Aşama 3'te dolacak).
+
+   iPad'in hafızasına (localStorage) üç AYRI kayıt yazıyoruz; biri bozulursa diğerleri etkilenmesin:
+     plan       -> hangi gün hangi yemek
+     tarifDuzen -> bir tarifin KALICI malzeme değişikliği:  { "tarif-kimligi": [ {ad, miktar, birim}, ... ] }
+     gunDuzen   -> SADECE o güne özel değişiklik:           { "2026-12-21": { ogunAnahtari: { tarif, malzemeler } } }
    ========================================================= */
-let plan = {};
+const ANAHTAR = { plan: "yemek-plan-v1", tarif: "yemek-tarif-duzen-v1", gun: "yemek-gun-duzen-v1" };
+
+function oku(ad) {
+  try {
+    const metin = localStorage.getItem(ANAHTAR[ad]);
+    const veri = metin ? JSON.parse(metin) : {};
+    return veri && typeof veri === "object" && !Array.isArray(veri) ? veri : {};
+  } catch (hata) { return {}; }   // kayıt bozuksa ya da hafıza kapalıysa boş başla
+}
+function yaz(ad, veri) {
+  try { localStorage.setItem(ANAHTAR[ad], JSON.stringify(veri)); return true; }
+  catch (hata) { return false; }
+}
+
+let plan = oku("plan");
+let tarifDuzen = oku("tarif");
+let gunDuzen = oku("gun");
 
 /* =========================================================
    4) TARİH YARDIMCILARI
@@ -999,12 +1044,75 @@ function guvenli(m) {
 }
 
 /* =========================================================
+   5b) MALZEMELER: hangi liste geçerli, nasıl yazılır, nasıl kaydedilir
+   ========================================================= */
+
+// Bir listenin bağımsız kopyası (kopyayı değiştirince orijinal bozulmasın diye)
+function kopya(x) { return JSON.parse(JSON.stringify(x)); }
+
+// Sayıyı Türkçe yazar: 1.5 -> "1,5"
+function sayiYaz(n) { return String(Math.round(n * 100) / 100).replace(".", ","); }
+
+// "250 g" gibi yazar. Miktar 0 ise sadece birimi yazar (örn. "tadına göre")
+function miktarYaz(m) {
+  const n = Number(m.miktar) || 0;
+  return ((n > 0 ? sayiYaz(n) + " " : "") + (m.birim || "")).trim();
+}
+
+// O an geçerli malzeme listesi. Öncelik sırası:
+//   1) o güne ve o öğüne özel değişiklik   2) tarifin kalıcı değişikliği   3) orijinal tarif
+function etkinMalzemeler(id, tarihKey, ogunKey) {
+  const g = gunDuzen[tarihKey] && gunDuzen[tarihKey][ogunKey];
+  if (g && g.tarif === id && Array.isArray(g.malzemeler)) return { liste: g.malzemeler, kaynak: "gun" };
+  if (Array.isArray(tarifDuzen[id])) return { liste: tarifDuzen[id], kaynak: "hep" };
+  return { liste: TARIFLER[id].malzemeler, kaynak: "orijinal" };
+}
+
+// "Kaydet" düğmeleri bunu çağırır. kapsam: "gun" (sadece bu gün) ya da "hep" (bu tarifte her zaman)
+function malzemeKaydet(kapsam) {
+  const liste = [];
+  for (const m of durum.taslak) {
+    const ad = String(m.ad).trim();
+    if (!ad) continue;                                    // adı boş satırı yok say
+    const metin = String(m.miktar).trim().replace(",", ".");
+    const miktar = metin === "" ? 0 : Number(metin);
+    if (!isFinite(miktar) || miktar < 0) { balonGoster(ad + ": miktar sayı olmalı (örn. 1,5)"); return; }
+    liste.push({ ad: ad, miktar: miktar, birim: String(m.birim).trim() });
+  }
+  if (!liste.length) { balonGoster("En az bir malzeme olmalı"); return; }
+
+  const tarihKey = tarihAnahtari(durum.gun);
+  let basarili = true;
+  if (kapsam === "gun") {
+    if (!gunDuzen[tarihKey]) gunDuzen[tarihKey] = {};
+    gunDuzen[tarihKey][durum.ogun] = { tarif: durum.tarif, malzemeler: liste };
+    basarili = yaz("gun", gunDuzen);
+  } else {
+    tarifDuzen[durum.tarif] = liste;
+    basarili = yaz("tarif", tarifDuzen);
+    // Bu öğünde eski bir "sadece bu gün" değişikliği kaldıysa sil; yoksa yeni kalıcı liste görünmez
+    if (gunDuzen[tarihKey] && gunDuzen[tarihKey][durum.ogun]) {
+      delete gunDuzen[tarihKey][durum.ogun];
+      yaz("gun", gunDuzen);
+    }
+  }
+  durum.duzen = false;
+  ciz();
+  balonGoster(basarili ? (kapsam === "gun" ? "Sadece bu gün için kaydedildi" : "Bu tarif için kaydedildi")
+                       : "Kaydedilemedi: iPad hafızası kapalı olabilir");
+}
+
+/* =========================================================
    6) EKRAN DURUMU: hangi ekrandayız, hangi hafta/gün seçili
    ========================================================= */
 const durum = {
-  ekran: "hafta",            // "hafta" ya da "gun"
+  ekran: "hafta",            // "hafta", "gun" ya da "tarif"
   hafta: haftaBasi(new Date()),
-  gun: new Date()
+  gun: new Date(),
+  tarif: "",                 // tarif ekranında açık olan tarifin kimliği
+  ogun: "",                  // ve hangi öğünden açıldığı (kahvalti, ogle ...)
+  duzen: false,              // malzemeler şu an düzenleniyor mu?
+  taslak: []                 // düzenlerken üzerinde çalışılan geçici liste
 };
 
 /* =========================================================
@@ -1074,7 +1182,7 @@ function gunEkrani() {
           <div class="ogun-ad">${o.ad}</div>
           <div class="ogun-saat">${o.saat}</div>
         </div>
-        <button class="yemek" data-is="tarif-ac" data-tarif="${id}">
+        <button class="yemek" data-is="tarif-ac" data-tarif="${id}" data-ogun="${o.anahtar}">
           <span>${guvenli(tarifAdi(id))}</span><span class="ok-isaret">›</span>
         </button>
       </div>`;
@@ -1083,9 +1191,74 @@ function gunEkrani() {
   return html;
 }
 
-function ciz() {
-  kutu.innerHTML = durum.ekran === "hafta" ? haftaEkrani() : gunEkrani();
-  window.scrollTo(0, 0);
+function tarifEkrani() {
+  const id = durum.tarif;
+  const tarif = TARIFLER[id];
+  const ogun = OGUNLER.find(o => o.anahtar === durum.ogun) || { ad: "", saat: "" };
+  const etkin = etkinMalzemeler(id, tarihAnahtari(durum.gun), durum.ogun);
+  const alt = [ogun.ad + " · " + ogun.saat, tarif.sure].filter(Boolean).join(" · ");
+
+  let rozet = "";
+  if (etkin.kaynak === "gun") rozet = `<div class="not">✎ Bu güne özel değişiklik var</div>`;
+  if (etkin.kaynak === "hep") rozet = `<div class="not">✎ Bu tarifin malzemeleri değiştirilmiş</div>`;
+
+  let html = `
+    <div class="ust">
+      <button class="dugme" data-is="gune-don">‹ Gün</button>
+      <h1>${guvenli(tarif.ad)}<small>${guvenli(alt)}</small></h1>
+    </div>
+    <div class="tarif">${rozet}
+      <section class="kutu-bolum">
+        <div class="bolum-bas"><h2>Malzemeler</h2>`;
+  if (!durum.duzen) html += '<button class="dugme kucuk" data-is="duzenle">✎ Düzenle</button>';
+  html += "</div>";
+
+  if (durum.duzen) {
+    // DÜZENLEME: her malzeme için ad, miktar, birim kutusu ve silme düğmesi
+    html += '<div class="satirlar">';
+    durum.taslak.forEach(function (m, i) {
+      html += `
+        <div class="satir">
+          <input data-alan="ad" data-satir="${i}" value="${guvenli(m.ad)}" placeholder="Malzeme" aria-label="Malzeme adı">
+          <input data-alan="miktar" data-satir="${i}" value="${guvenli(m.miktar)}" placeholder="Miktar" inputmode="decimal" aria-label="Miktar">
+          <input data-alan="birim" data-satir="${i}" value="${guvenli(m.birim)}" placeholder="Birim" aria-label="Birim">
+          <button class="dugme sil" data-is="satir-sil" data-satir="${i}" aria-label="Malzemeyi sil">✕</button>
+        </div>`;
+    });
+    html += '</div><button class="dugme ekle" data-is="satir-ekle">+ Malzeme ekle</button>';
+  } else {
+    // NORMAL GÖRÜNÜM
+    html += '<ul class="malz">';
+    etkin.liste.forEach(function (m) {
+      html += `<li><span class="m-ad">${guvenli(m.ad)}</span><span class="m-miktar">${guvenli(miktarYaz(m))}</span></li>`;
+    });
+    html += "</ul>";
+  }
+  html += "</section>";
+
+  html += '<section class="kutu-bolum"><div class="bolum-bas"><h2>Yapılışı</h2></div><ol class="adimlar">';
+  tarif.yapilis.forEach(function (a) { html += "<li>" + guvenli(a) + "</li>"; });
+  html += "</ol></section>";
+
+  if (durum.duzen) {
+    html += `
+      <div class="alt-cubuk">
+        <button class="dugme" data-is="vazgec">Vazgeç</button>
+        <button class="dugme birincil" data-is="kaydet-gun">Sadece bu gün</button>
+        <button class="dugme birincil" data-is="kaydet-hep">Bu tarifte hep</button>
+      </div>`;
+  } else if (etkin.kaynak !== "orijinal") {
+    html += `<button class="dugme geri-al" data-is="geri-al">${etkin.kaynak === "gun" ? "Bu günün değişikliğini kaldır" : "Orijinal tarife dön"}</button>`;
+  }
+  return html + "</div>";
+}
+
+// kaydirma "koru" ise sayfa en üste atlamaz (malzeme eklerken/silerken işe yarar)
+function ciz(kaydirma) {
+  kutu.innerHTML = durum.ekran === "hafta" ? haftaEkrani()
+                 : durum.ekran === "gun"   ? gunEkrani()
+                 : tarifEkrani();
+  if (kaydirma !== "koru") window.scrollTo(0, 0);
 }
 
 /* =========================================================
@@ -1112,10 +1285,58 @@ kutu.addEventListener("click", function (olay) {
   if (is === "onceki-gun")  durum.gun = gunEkle(durum.gun, -1);
   if (is === "sonraki-gun") durum.gun = gunEkle(durum.gun, 1);
   if (is === "tarif-ac") {
-    balonGoster(tarifAdi(d.dataset.tarif) + ": tarif ekranı Aşama 2'de gelecek");
-    return; // ekranı yeniden çizmeye gerek yok
+    if (!TARIFLER[d.dataset.tarif]) { balonGoster("Bu tarif bulunamadı"); return; }
+    durum.tarif = d.dataset.tarif;
+    durum.ogun = d.dataset.ogun;
+    durum.duzen = false;
+    durum.ekran = "tarif";
+  }
+  if (is === "gune-don") {
+    if (durum.duzen && !confirm("Kaydedilmemiş değişiklikler silinecek. Çıkılsın mı?")) return;
+    durum.duzen = false;
+    durum.ekran = "gun";
+  }
+  if (is === "duzenle") {
+    const etkin = etkinMalzemeler(durum.tarif, tarihAnahtari(durum.gun), durum.ogun);
+    durum.taslak = kopya(etkin.liste).map(function (m) {
+      const n = Number(m.miktar) || 0;
+      return { ad: m.ad || "", miktar: n > 0 ? sayiYaz(n) : "", birim: m.birim || "" };
+    });
+    durum.duzen = true;
+  }
+  if (is === "vazgec") durum.duzen = false;
+  if (is === "satir-sil") {
+    durum.taslak.splice(Number(d.dataset.satir), 1);
+    ciz("koru");
+    return;
+  }
+  if (is === "satir-ekle") {
+    durum.taslak.push({ ad: "", miktar: "", birim: "" });
+    ciz("koru");
+    const adlar = kutu.querySelectorAll('[data-alan="ad"]');
+    if (adlar.length) adlar[adlar.length - 1].focus();
+    return;
+  }
+  if (is === "kaydet-gun") { malzemeKaydet("gun"); return; }
+  if (is === "kaydet-hep") { malzemeKaydet("hep"); return; }
+  if (is === "geri-al") {
+    const tarihKey = tarihAnahtari(durum.gun);
+    const etkin = etkinMalzemeler(durum.tarif, tarihKey, durum.ogun);
+    if (!confirm(etkin.kaynak === "gun" ? "Bu günün değişikliği kaldırılsın mı?" : "Tarif orijinal haline dönsün mü?")) return;
+    if (etkin.kaynak === "gun") { delete gunDuzen[tarihKey][durum.ogun]; yaz("gun", gunDuzen); }
+    else { delete tarifDuzen[durum.tarif]; yaz("tarif", tarifDuzen); }
+    balonGoster("Geri alındı");
   }
   ciz();
+});
+
+// Düzenlerken yazılan her harfi geçici listeye (taslak) aktarır.
+// Ekranı yeniden ÇİZMİYORUZ, yoksa her harfte klavye kapanır.
+kutu.addEventListener("input", function (olay) {
+  const g = olay.target;
+  if (!g.dataset || g.dataset.alan === undefined) return;
+  const satir = durum.taslak[Number(g.dataset.satir)];
+  if (satir) satir[g.dataset.alan] = g.value;
 });
 
 let balonZamani;
