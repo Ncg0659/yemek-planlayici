@@ -39,6 +39,19 @@
   .dugme:active { transform: scale(0.96); }
   .dugme.ok { font-size: 24px; padding: 0; }
 
+  /* ---------- AY EKRANI ---------- */
+  .ay { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .ay-baslik { text-align: center; font-size: 13px; font-weight: 700; color: var(--soluk); padding: 4px 0; }
+  .ay-gun { min-height: 108px; padding: 8px 6px; border: 1px solid var(--cizgi); border-radius: 14px; background: var(--kart);
+    display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 6px; text-align: left; min-width: 0; }
+  .ay-gun:active { transform: scale(0.97); }
+  .ay-gun.disarida { opacity: 0.4; }
+  .ay-gun.bugun { border: 2px solid var(--bugun); }
+  .ay-no { display: flex; justify-content: space-between; font-size: 17px; font-weight: 700; }
+  .ay-gun.bugun .ay-no { color: var(--bugun); }
+  .ay-yemek { font-size: 12px; line-height: 1.3; color: var(--soluk); overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+
   /* ---------- HAFTA EKRANI: 7 GÜN KARTI ---------- */
   .hafta { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
   .gun-kart { text-align: left; background: var(--kart); border: 1px solid var(--cizgi);
@@ -938,6 +951,7 @@ const OGUNLER = [
   { anahtar: "gece",     ad: "Gece",      saat: "21:30" }
 ];
 const GUN_ADLARI = ["Pazartesi","Salı","Çarşamba","Perşembe","Cuma","Cumartesi","Pazar"];
+const KISA_GUN = ["Pzt","Sal","Çar","Per","Cum","Cmt","Paz"];
 const AY_ADLARI = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz",
                    "Ağustos","Eylül","Ekim","Kasım","Aralık"];
 
@@ -1296,7 +1310,7 @@ function eklenenleriKaydet() {
     // Güncellenen tarifte eski "hep" malzeme değişikliği yeni listeyi gizlemesin
     if (tarifDuzen[id]) { delete tarifDuzen[id]; yaz("tarif", tarifDuzen); }
   }
-  durum.metin = ""; durum.onizleme = null; durum.ekran = "hafta";
+  durum.metin = ""; durum.onizleme = null; durum.ekran = durum.donus;
   ciz();
   balonGoster(sonuc.tarifler.length + " tarif kaydedildi. Takvimde “Değiştir” ile bir öğüne koyabilirsin.");
 }
@@ -1326,7 +1340,7 @@ function ekleEkrani() {
   const o = durum.onizleme;
   let html = `
     <div class="ust">
-      <button class="dugme" data-is="ekle-don">‹ Hafta</button>
+      <button class="dugme" data-is="ekle-don">‹ Takvim</button>
       <h1>Tarif ekle<small>ChatGPT ya da Claude'dan kopyaladığın tarifi yapıştır</small></h1>
     </div>
     <div class="tarif">
@@ -1370,10 +1384,91 @@ function secEkrani() {
 }
 
 /* =========================================================
+   5f) HAFTAYI YENİLE: açık haftayı kayıtlı tariflerden karıştırıp doldurur
+   Kurallar: öğüne uygun tür · aynı yemek art arda iki gün gelmez · makarna/erişte haftada en fazla 2
+             · 1-2 yıldızlılar seçilmez · 4-5 yıldızlılar daha sık seçilir
+   ========================================================= */
+// Bu tarif bu öğüne uygun mu? (tarifteki ÖĞÜN satırına bakar; smoothie'ler sabaha gider)
+function ogunUygun(tarif, ogunKey) {
+  const tur = kimlikYap(tarif.ogun || "");
+  const icecek = /smoothie|icecek/.test(kimlikYap(tarif.ad)) || tur.includes("sabah");
+  if (ogunKey === "kahvalti") return icecek;
+  if (icecek) return false;
+  // Örnek haftada bu öğüne koyduğumuz yemekler de uygun sayılır
+  if (ORNEK_HAFTA[ogunKey].some(ad => kimlikYap(ad) === kimlikYap(tarif.ad))) return true;
+  if (ogunKey === "ara1") return tur.includes("kahvalti");
+  if (ogunKey === "ogle") return tur.includes("ogle");
+  if (ogunKey === "ara2") return tur.includes("ara-ogun");
+  if (ogunKey === "aksam") return tur.includes("aksam");
+  return tur.includes("gece");
+}
+function makarnaMi(id) {
+  const metin = [TARIFLER[id].ad].concat(etkinMalzemeler(id, "", "").liste.map(m => m.ad)).join(" ");
+  return /makarna|eriste|noodle|spagetti/.test(kimlikYap(metin));
+}
+function yildizlar(id) { return KISILER.map(k => puanOku(id, k.anahtar).yildiz).filter(n => n > 0); }
+
+// Koşulları sağlayanlar; hiç kalmazsa o koşul atlanır (boş öğün kalmasın)
+function ele(adaylar, kosul) {
+  const kalan = adaylar.filter(kosul);
+  return kalan.length ? kalan : adaylar;
+}
+
+function haftayiYenile() {
+  const gunler = [0, 1, 2, 3, 4, 5, 6].map(i => gunEkle(durum.hafta, i));
+  let elle = 0;
+  for (const t of gunler) {
+    const p = plan[tarihAnahtari(t)] || {};
+    elle += Object.keys(p).filter(o => !p[o].oto).length;
+  }
+  if (elle && !confirm("Bu haftada elle seçtiğin " + elle + " öğün var. Onlar da değişecek. Devam edilsin mi?")) return;
+
+  const gunYemekleri = t => OGUNLER.map(o => ogundekiTarif(t, o.anahtar));
+  const kullanim = {};                                  // bu hafta hangi yemek kaç kez seçildi
+  let makarna = 0;
+  let dun = gunYemekleri(gunEkle(durum.hafta, -1));     // önceki haftanın pazarı
+  const sonrakiPazartesi = gunYemekleri(gunEkle(durum.hafta, 7));
+  const yeni = Object.assign({}, plan);
+
+  gunler.forEach(function (t, i) {
+    const bugunku = [], gunPlani = {};
+    // Seçeneği en az olan öğünü önce doldur (ör. gece), yoksa uygun yemeği başka öğün kapabilir
+    const uygunlar = o => Object.keys(TARIFLER).filter(id => ogunUygun(TARIFLER[id], o.anahtar));
+    for (const o of [...OGUNLER].sort((x, y) => uygunlar(x).length - uygunlar(y).length)) {
+      let adaylar = uygunlar(o);
+      if (!adaylar.length) continue;                    // bu öğüne uygun tarif yok: örnek plan kalır
+      adaylar = ele(adaylar, id => !yildizlar(id).some(n => n <= 2));
+      adaylar = ele(adaylar, id => makarna < 2 || !makarnaMi(id));
+      adaylar = ele(adaylar, id => !bugunku.includes(id));
+      adaylar = ele(adaylar, id => !dun.includes(id));
+      if (i === 6) adaylar = ele(adaylar, id => !sonrakiPazartesi.includes(id));
+      // Az kullanılan ve çok yıldızlı yemeğin şansı daha yüksek
+      const agirlik = adaylar.map(id => (yildizlar(id).some(n => n >= 4) ? 3 : 1) / Math.pow(1 + (kullanim[id] || 0), 3));
+      let zar = Math.random() * agirlik.reduce((a, b) => a + b, 0), sira = 0;
+      while (sira < adaylar.length - 1 && (zar -= agirlik[sira]) > 0) sira++;
+      const id = adaylar[sira];
+      gunPlani[o.anahtar] = { tarif: id, oto: true };    // oto: düğme seçti (elle seçilmedi)
+      bugunku.push(id);
+      kullanim[id] = (kullanim[id] || 0) + 1;
+      if (makarnaMi(id)) makarna++;
+    }
+    yeni[tarihAnahtari(t)] = gunPlani;
+    dun = bugunku;
+  });
+
+  if (!yaz("plan", yeni)) { balonGoster("Kaydedilemedi: iPad hafızası kapalı olabilir"); return; }
+  plan = yeni;
+  ciz("koru");
+  balonGoster("Hafta yenilendi");
+}
+
+/* =========================================================
    6) EKRAN DURUMU: hangi ekrandayız, hangi hafta/gün seçili
    ========================================================= */
 const durum = {
-  ekran: "hafta",            // "hafta", "gun", "tarif" ya da "liste"
+  ekran: "ay",               // "ay", "hafta", "gun", "tarif", "liste", "ekle" ya da "sec"
+  donus: "ay",               // liste ve tarif ekleme ekranından hangi takvime dönülecek
+  ay: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   hafta: haftaBasi(new Date()),
   gun: new Date(),
   tarif: "",                 // tarif ekranında açık olan tarifin kimliği
@@ -1390,6 +1485,30 @@ const durum = {
    ========================================================= */
 const kutu = document.getElementById("uygulama");
 
+function ayEkrani() {
+  const ilk = durum.ay;
+  const sonraki = new Date(ilk.getFullYear(), ilk.getMonth() + 1, 1);
+  let html = `
+    <div class="ust">
+      <h1>${AY_ADLARI[ilk.getMonth()]} ${ilk.getFullYear()}<small>Aylık plan · haftayı açmak için bir güne dokun</small></h1>
+      <button class="dugme ok" data-is="onceki-ay" aria-label="Önceki ay">‹</button>
+      <button class="dugme" data-is="bu-ay">Bugün</button>
+      <button class="dugme ok" data-is="sonraki-ay" aria-label="Sonraki ay">›</button>
+      <button class="dugme" data-is="ekle-ac">+ Tarif ekle</button>
+      <button class="dugme birincil" data-is="liste-ac">🛒 Alışveriş listesi</button>
+    </div>
+    <div class="ay">${GUN_ADLARI.map(g => `<div class="ay-baslik">${KISA_GUN[GUN_ADLARI.indexOf(g)]}</div>`).join("")}`;
+  for (let t = haftaBasi(ilk); t < sonraki || gunSirasi(t) !== 0; t = gunEkle(t, 1)) {
+    const siniflar = [t.getMonth() !== ilk.getMonth() ? "disarida" : "", ayniGun(t, new Date()) ? "bugun" : ""].join(" ");
+    html += `
+      <button class="ay-gun ${siniflar}" data-is="hafta-ac" data-tarih="${tarihAnahtari(t)}">
+        <span class="ay-no"><span>${t.getDate()}</span><span>${gunSirasi(t) === 5 ? "🛒" : ""}</span></span>
+        <span class="ay-yemek">${guvenli(tarifAdi(ogundekiTarif(t, "aksam")))}</span>
+      </button>`;
+  }
+  return html + `</div><p class="aciklama" style="margin-top:12px">Her günde akşam yemeği yazıyor.</p>`;
+}
+
 function haftaEkrani() {
   const bas = durum.hafta;
   const son = gunEkle(bas, 6);
@@ -1399,10 +1518,12 @@ function haftaEkrani() {
 
   let html = `
     <div class="ust">
+      <button class="dugme" data-is="aya-don">‹ Ay</button>
       <h1>${baslik}<small>${son.getFullYear()} · Haftalık plan</small></h1>
       <button class="dugme ok" data-is="onceki-hafta" aria-label="Önceki hafta">‹</button>
-      <button class="dugme" data-is="bugun">Bugün</button>
+      <button class="dugme" data-is="bugun">Bu hafta</button>
       <button class="dugme ok" data-is="sonraki-hafta" aria-label="Sonraki hafta">›</button>
+      <button class="dugme" data-is="yenile">🔀 Haftayı yenile</button>
       <button class="dugme" data-is="ekle-ac">+ Tarif ekle</button>
       <button class="dugme birincil" data-is="liste-ac">🛒 Alışveriş listesi</button>
     </div>
@@ -1540,7 +1661,7 @@ function listeEkrani() {
 
   let html = `
     <div class="ust">
-      <button class="dugme" data-is="listeden-don">‹ Hafta</button>
+      <button class="dugme" data-is="listeden-don">‹ Takvim</button>
       <h1>Alışveriş listesi<small>${aralik} ${son.getFullYear()} · Pazartesi–Cuma · ${kalan} / ${sonuc.liste.length} kaldı</small></h1>
       <button class="dugme ok" data-is="liste-onceki" aria-label="Önceki haftanın listesi">‹</button>
       <button class="dugme ok" data-is="liste-sonraki" aria-label="Sonraki haftanın listesi">›</button>
@@ -1561,7 +1682,8 @@ function listeEkrani() {
 
 // kaydirma "koru" ise sayfa en üste atlamaz (malzeme eklerken/silerken işe yarar)
 function ciz(kaydirma) {
-  kutu.innerHTML = durum.ekran === "hafta" ? haftaEkrani()
+  kutu.innerHTML = durum.ekran === "ay"    ? ayEkrani()
+                 : durum.ekran === "hafta" ? haftaEkrani()
                  : durum.ekran === "gun"   ? gunEkrani()
                  : durum.ekran === "liste" ? listeEkrani()
                  : durum.ekran === "ekle"  ? ekleEkrani()
@@ -1582,11 +1704,26 @@ kutu.addEventListener("click", function (olay) {
   if (is === "onceki-hafta")  durum.hafta = gunEkle(durum.hafta, -7);
   if (is === "sonraki-hafta") durum.hafta = gunEkle(durum.hafta, 7);
   if (is === "bugun")         durum.hafta = haftaBasi(new Date());
+  if (is === "onceki-ay" || is === "sonraki-ay")
+    durum.ay = new Date(durum.ay.getFullYear(), durum.ay.getMonth() + (is === "onceki-ay" ? -1 : 1), 1);
+  if (is === "bu-ay") durum.ay = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  if (is === "aya-don") {
+    const orta = gunEkle(durum.hafta, 3);                  // haftanın çoğu hangi aydaysa o ay
+    durum.ay = new Date(orta.getFullYear(), orta.getMonth(), 1);
+    durum.ekran = "ay";
+  }
+  if (is === "hafta-ac") {
+    const [y, a, g] = d.dataset.tarih.split("-").map(Number);
+    durum.hafta = haftaBasi(new Date(y, a - 1, g));
+    durum.ekran = "hafta";
+  }
+  if (is === "yenile") { haftayiYenile(); return; }
+  if (is === "liste-ac" || is === "ekle-ac") durum.donus = durum.ekran;
   if (is === "liste-ac") {
     durum.listeHafta = sonrakiHafta();
     durum.ekran = "liste";
   }
-  if (is === "listeden-don")  durum.ekran = "hafta";
+  if (is === "listeden-don")  durum.ekran = durum.donus;
   if (is === "liste-onceki")  durum.listeHafta = gunEkle(durum.listeHafta, -7);
   if (is === "liste-sonraki") durum.listeHafta = gunEkle(durum.listeHafta, 7);
   if (is === "alindi") {
@@ -1607,7 +1744,7 @@ kutu.addEventListener("click", function (olay) {
     return;
   }
   if (is === "ekle-ac")   { durum.ekran = "ekle"; durum.onizleme = null; }
-  if (is === "ekle-don")  durum.ekran = "hafta";           // yazılan metin, uygulama açık kaldıkça durur
+  if (is === "ekle-don")  durum.ekran = durum.donus;       // yazılan metin, uygulama açık kaldıkça durur
   if (is === "kontrol")   { durum.onizleme = yapistirCoz(durum.metin); ciz("koru"); return; }
   if (is === "ekle-kaydet") { eklenenleriKaydet(); return; }
   if (is === "sec-ac")    { durum.ogun = d.dataset.ogun; durum.ekran = "sec"; }
