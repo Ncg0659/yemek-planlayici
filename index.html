@@ -4789,9 +4789,22 @@ function gunSirasi(t) { return (t.getDay() + 6) % 7; } // 0=Pzt ... 5=Cmt, 6=Paz
    Önce kayıtlı plana bakar. Yoksa örnek sıradan bir yemek seçer.
    ========================================================= */
 function ogundekiTarif(tarih, ogunAnahtari) {
+  if (artanMi(tarih, ogunAnahtari)) return ogundekiTarif(gunEkle(tarih, -1), "aksam");
   const gunPlani = plan[tarihAnahtari(tarih)];
   if (gunPlani && gunPlani[ogunAnahtari]) return gunPlani[ogunAnahtari].tarif;
   return siradakiTarif(tarih, smoothieKahvalti(tarih, ogunAnahtari) ? "kahvalti" : ogunAnahtari);
+}
+
+/* TOPLU PİŞİRME: akşam 2 öğünlük pişer, ertesi günün öğlesi onun artanıdır (malzeme ikinci kez alınmaz).
+   Öğleye elle başka yemek seçilirse artan sayılmaz. Artan yalnızca 1 gün bekler. */
+function artanMi(tarih, ogunAnahtari) {
+  if (ogunAnahtari !== "ogle" || ayar.toplu === false) return false;
+  const p = plan[tarihAnahtari(tarih)];
+  return !(p && p.ogle && !p.ogle.oto);
+}
+// Bu öğün kaç kat pişecek
+function pisirmeKati(tarih, ogunAnahtari) {
+  return ogunAnahtari === "aksam" && artanMi(gunEkle(tarih, 1), "ogle") ? 2 : 1;
 }
 
 // Ayarlarda kapalı olan öğünler gösterilmez (kayıtları silinmez)
@@ -4849,6 +4862,10 @@ function siradakiTarif(tarih, ogunAnahtari) {
 }
 
 // Kimliği verilen tarifin adını güvenle döndürür (bulunamazsa uyarı yazar)
+function ogunEtiketi(tarih, ogunAnahtari) {
+  if (artanMi(tarih, ogunAnahtari)) return "♻︎ ";
+  return pisirmeKati(tarih, ogunAnahtari) === 2 ? "×2 " : "";
+}
 function tarifAdi(id) {
   return TARIFLER[id] ? TARIFLER[id].ad : "⚠︎ Tarif bulunamadı";
 }
@@ -5047,7 +5064,7 @@ function kacinEkle() {
 }
 
 /* =========================================================
-   5c) HAFTALIK ALIŞVERİŞ LİSTESİ (Pazartesi-Cuma)
+   5c) HAFTALIK ALIŞVERİŞ LİSTESİ (Pazartesi-Pazar)
    Liste hiçbir yere kaydedilmez; her açışta plandan ve güncel malzemelerden yeniden hesaplanır.
    ========================================================= */
 const LISTEYE_YAZILMAYAN = ["su", "sıcak su", "soğuk su", "ılık su"];
@@ -5057,16 +5074,18 @@ const BIRIM_ESLE = { "gr": ["g", 1], "gram": ["g", 1], "kg": ["g", 1000], "lt": 
 function alisverisListesi(pazartesi) {
   const malzemeler = new Map();   // ad -> { ad, birimler: Map(birim -> toplam miktar) }
   let eksikTarif = 0;
-  for (let i = 0; i < 5; i++) {   // 0=Pzt ... 4=Cuma
+  for (let i = 0; i < 7; i++) {   // 0=Pzt ... 6=Paz
     const t = gunEkle(pazartesi, i);
     for (const o of acikOgunler()) {
+      if (artanMi(t, o.anahtar)) continue;          // dünkü akşamdan: zaten alındı
       const id = ogundekiTarif(t, o.anahtar);
       if (!TARIFLER[id]) { eksikTarif++; continue; }
+      const kat = pisirmeKati(t, o.anahtar);
       for (const m of etkinMalzemeler(id, tarihAnahtari(t), o.anahtar).liste) {
         const ad = String(m.ad).trim().replace(/\s+/g, " ").toLocaleLowerCase("tr");
         if (!ad || LISTEYE_YAZILMAYAN.includes(ad)) continue;
         let birim = String(m.birim || "").trim().toLocaleLowerCase("tr");
-        let miktar = Number(m.miktar) || 0;
+        let miktar = (Number(m.miktar) || 0) * kat;
         if (BIRIM_ESLE[birim]) { miktar *= BIRIM_ESLE[birim][1]; birim = BIRIM_ESLE[birim][0]; }
         if (!malzemeler.has(ad)) malzemeler.set(ad, { ad: ad, birimler: new Map() });
         const birimler = malzemeler.get(ad).birimler;
@@ -5083,6 +5102,11 @@ function alisverisListesi(pazartesi) {
 }
 
 // Cumartesi alışverişi gelecek hafta için: bugünden sonraki ilk Pazartesi
+function cabukBozulur(ad) {
+  const a = kimlikYap(ad);
+  if (/kuru|konserve|tozu|salca/.test(a)) return false;
+  return /marul|roka|ispanak|maydanoz|dereotu|taze|semizotu|tere|mantar|cilek|frambuaz|avokado|domates|salatalik|sut$/.test(a);
+}
 function sonrakiHafta() { return gunEkle(haftaBasi(new Date()), 7); }
 
 // İşaret, miktar aynı kaldıkça geçerli; miktar değişirse satır yeniden "alınacak" olur
@@ -5331,7 +5355,7 @@ function haftayiYenile() {
     const bugunku = [], gunPlani = {};
     // Seçeneği en az olan öğünü önce doldur (ör. gece), yoksa uygun yemeği başka öğün kapabilir
     const uygunlar = o => Object.keys(TARIFLER).filter(id => ogunUygun(TARIFLER[id], smoothieKahvalti(t, o.anahtar) ? "kahvalti" : o.anahtar));
-    for (const o of [...acikOgunler()].sort((x, y) => uygunlar(x).length - uygunlar(y).length)) {
+    for (const o of acikOgunler().filter(o => !(o.anahtar === "ogle" && ayar.toplu !== false)).sort((x, y) => uygunlar(x).length - uygunlar(y).length)) {
       let adaylar = uygunlar(o);
       if (!adaylar.length) continue;                    // bu öğüne uygun tarif yok: örnek plan kalır
       adaylar = ele(adaylar, id => !yildizlar(id).some(n => n <= 2));
@@ -5451,7 +5475,7 @@ function haftaEkrani() {
 
     let liste = "";
     for (const o of acikOgunler()) {
-      liste += `<li><span class="saat">${o.saat}</span><span class="ad">${uyariIsareti(ogunUyarisi(ogundekiTarif(t, o.anahtar), tarihAnahtari(t), o.anahtar))}${guvenli(tarifAdi(ogundekiTarif(t, o.anahtar)))}</span></li>`;
+      liste += `<li><span class="saat">${o.saat}</span><span class="ad">${uyariIsareti(ogunUyarisi(ogundekiTarif(t, o.anahtar), tarihAnahtari(t), o.anahtar))}${ogunEtiketi(t, o.anahtar)}${guvenli(tarifAdi(ogundekiTarif(t, o.anahtar)))}</span></li>`;
     }
     html += `
       <button class="gun-kart ${bugunMu ? "bugun" : ""}" data-is="gun-ac" data-tarih="${tarihAnahtari(t)}">
@@ -5486,7 +5510,7 @@ function gunEkrani() {
       <div class="ogun">
         <div class="ogun-sol">
           <div class="ogun-ad">${o.ad}</div>
-          <div class="ogun-saat">${o.saat}</div>
+          <div class="ogun-saat">${o.saat}</div>${artanMi(t, o.anahtar) ? '<div class="ogun-saat">♻︎ Dünden</div>' : pisirmeKati(t, o.anahtar) === 2 ? '<div class="ogun-saat">×2 pişir</div>' : ""}
         </div>
         <button class="yemek" data-is="tarif-ac" data-tarif="${id}" data-ogun="${o.anahtar}">
           <span>${uyariIsareti(ogunUyarisi(id, tarihAnahtari(t), o.anahtar))}${guvenli(tarifAdi(id))} ${kaynakRozeti(TARIFLER[id])}</span><span class="ok-isaret">›</span>
@@ -5508,6 +5532,9 @@ function tarifEkrani() {
   let rozet = "";
   if (etkin.kaynak === "gun") rozet = `<div class="not">✎ Bu güne özel değişiklik var</div>`;
   if (etkin.kaynak === "hep") rozet = `<div class="not">✎ Bu tarifin malzemeleri değiştirilmiş</div>`;
+  const kat = pisirmeKati(durum.gun, durum.ogun);
+  if (artanMi(durum.gun, durum.ogun)) rozet += `<div class="not">♻︎ Dün akşamdan kaldı: yeniden pişirmene gerek yok</div>`;
+  if (kat === 2 && !durum.duzen) rozet += `<div class="not">×2 pişir: miktarlar iki katı gösteriliyor, yarısı yarın öğlene</div>`;
 
   let html = `
     <div class="ust">
@@ -5540,7 +5567,7 @@ function tarifEkrani() {
     // NORMAL GÖRÜNÜM
     html += '<ul class="malz">';
     etkin.liste.forEach(function (m) {
-      html += `<li><span class="m-ad">${uyariIsareti(bulunanlar([m]))}${guvenli(m.ad)}</span><span class="m-miktar">${guvenli(miktarYaz(m))}</span></li>`;
+      html += `<li><span class="m-ad">${uyariIsareti(bulunanlar([m]))}${guvenli(m.ad)}</span><span class="m-miktar">${guvenli(miktarYaz(kat === 2 ? { miktar: (Number(m.miktar) || 0) * 2, birim: m.birim } : m))}</span></li>`;
     });
     html += "</ul>";
   }
@@ -5567,7 +5594,7 @@ function tarifEkrani() {
 
 function listeEkrani() {
   const bas = durum.listeHafta;
-  const son = gunEkle(bas, 4);
+  const son = gunEkle(bas, 6);
   const haftaKey = tarihAnahtari(bas);
   const aralik = bas.getMonth() === son.getMonth()
     ? bas.getDate() + "–" + son.getDate() + " " + AY_ADLARI[bas.getMonth()]
@@ -5578,19 +5605,19 @@ function listeEkrani() {
   let html = `
     <div class="ust">
       <button class="dugme" data-is="listeden-don">‹ Takvim</button>
-      <h1>Alışveriş listesi<small>${aralik} ${son.getFullYear()} · Pazartesi–Cuma · ${kalan} / ${sonuc.liste.length} kaldı</small></h1>
+      <h1>Alışveriş listesi<small>${aralik} ${son.getFullYear()} · Pazartesi–Pazar · ${kalan} / ${sonuc.liste.length} kaldı</small></h1>
       <button class="dugme ok" data-is="liste-onceki" aria-label="Önceki haftanın listesi">‹</button>
       <button class="dugme ok" data-is="liste-sonraki" aria-label="Sonraki haftanın listesi">›</button>
     </div>
     <div class="tarif">
-      <p class="aciklama">Aldığın malzemeye dokun, üstü çizilir. Su ve hafta sonu öğünleri listede yok.</p>`;
+      <p class="aciklama">Aldığın malzemeye dokun, üstü çizilir. Su listede yok. 🌿 çabuk bozulur: hafta sonuna kalacaksa sonradan almayı düşün.</p>`;
   if (sonuc.eksikTarif) html += `<div class="not">⚠︎ ${sonuc.eksikTarif} öğünün tarifi bulunamadı; malzemeleri listede yok</div>`;
   html += '<section class="kutu-bolum"><ul class="malz">';
   sonuc.liste.forEach(function (s) {
     const tamam = alindiMi(haftaKey, s);
     html += `<li class="alisveris-li"><button class="alisveris-satir ${tamam ? "alindi" : ""}" data-is="alindi"
         data-ad="${guvenli(s.ad)}" data-miktar="${guvenli(s.miktar)}" aria-pressed="${tamam}">
-        <span class="kare">${tamam ? "✓" : ""}</span><span class="m-ad">${uyariIsareti(bulunanlar([s]))}${guvenli(s.ad)}</span><span class="m-miktar">${guvenli(s.miktar)}</span>
+        <span class="kare">${tamam ? "✓" : ""}</span><span class="m-ad">${uyariIsareti(bulunanlar([s]))}${guvenli(s.ad)}${cabukBozulur(s.ad) ? " 🌿" : ""}</span><span class="m-miktar">${guvenli(s.miktar)}</span>
       </button></li>`;
   });
   return html + "</ul></section></div>";
@@ -5697,6 +5724,7 @@ function ayarEkrani() {
     <label class="ayar-satir">Gece öğünü (21:30)<input type="checkbox" data-ayar="gece" ${ayar.gece ? "checked" : ""}></label>
     <label class="ayar-satir">Haftada kaç kahvaltı smoothie olsun?<select data-ayar="smoothie">${[0, 1, 2, 3, 4, 5, 6, 7].map(n => `<option ${smoothieSayisi() === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
     <p class="aciklama">Sabah içeceği açıksa smoothie oraya gelir, kahvaltıya eklenmez.</p>
+    <label class="ayar-satir">Akşam 2 öğünlük pişsin, ertesi öğle yensin<input type="checkbox" data-ayar="toplu" ${ayar.toplu !== false ? "checked" : ""}></label>
     ${kisiler}
     <p class="aciklama">Hedefler porsiyon hesabı eklendiğinde kullanılacak.</p>`;
 }
