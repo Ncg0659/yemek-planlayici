@@ -4624,6 +4624,7 @@ YAPILIŞI:
 5. 200 derece fırında 18 dakika pişir.
 </script>
 
+<script src="motor.js"></script>
 <script>
 /* =========================================================
    1) SABİT BİLGİLER: öğünler ve gün/ay adları
@@ -4729,6 +4730,7 @@ const ANAHTAR = { plan: "yemek-plan-v1", tarif: "yemek-tarif-duzen-v1", gun: "ye
                   puan: "yemek-puan-v1", isim: "yemek-isim-v1",
                   ek: "yemek-tarif-ek-v1",
                   kacin: "yemek-kacin-v1",
+                  evde: "yemek-evde-v1",
                   ayar: "yemek-ayar-v1", profil: "yemek-profil-v1" };
 
 function oku(ad) {
@@ -4753,6 +4755,7 @@ let ek = oku("ek");
 let ayar = oku("ayar");          // { sabah: true/false, gece: true/false, smoothie: 0-7 }
 let profil = oku("profil");      // { k1: { boy, kilo, ... }, k2: {...} }
 let kacin = oku("kacin");        // { liste: ["fıstık", ...] }
+let evde = oku("evde");          // { liste: ["mercimek", ...] }
 // Eklenen tarifleri kitaba koy (aynı adda hazır tarif varsa senin eklediğin geçerli olur)
 const HAZIR = Object.assign({}, TARIFLER);
 for (const id in ek) {
@@ -5323,16 +5326,23 @@ function ogunUygun(tarif, ogunKey) {
   if (ogunKey === "aksam") return tur.includes("aksam");
   return tur.includes("gece");
 }
-function makarnaMi(id) {
-  const metin = [TARIFLER[id].ad].concat(etkinMalzemeler(id, "", "").liste.map(m => m.ad)).join(" ");
-  return /makarna|eriste|noodle|spagetti/.test(kimlikYap(metin));
-}
 function yildizlar(id) { return KISILER.map(k => puanOku(id, k.anahtar).yildiz).filter(n => n > 0); }
 
-// Koşulları sağlayanlar; hiç kalmazsa o koşul atlanır (boş öğün kalmasın)
-function ele(adaylar, kosul) {
-  const kalan = adaylar.filter(kosul);
-  return kalan.length ? kalan : adaylar;
+function evdeListesi() { return Array.isArray(evde.liste) ? evde.liste.filter(x => typeof x === "string") : []; }
+function evdeVar(ad) { return evdeListesi().some(k => malzemeUyar(ad, k)); }
+function karbSiniri() { return Number.isInteger(ayar.karb) && ayar.karb >= 0 && ayar.karb <= 14 ? ayar.karb : 3; }
+function motorTarifi(id) { return Object.assign({}, TARIFLER[id], { malzemeler: etkinMalzemeler(id, "", "").liste }); }
+// Açık haftadaki pilav / makarna / hamur işi öğünleri (artanlar dahil)
+function haftaKarbSayisi(pazartesi) {
+  let n = 0;
+  for (let i = 0; i < 7; i++) {
+    const t = gunEkle(pazartesi, i);
+    for (const o of acikOgunler()) {
+      const id = ogundekiTarif(t, o.anahtar);
+      if (TARIFLER[id] && Motor.karbMi(motorTarifi(id))) n++;
+    }
+  }
+  return n;
 }
 
 function haftayiYenile() {
@@ -5345,42 +5355,42 @@ function haftayiYenile() {
   if (elle && !confirm("Bu haftada elle seçtiğin " + elle + " öğün var. Onlar da değişecek. Devam edilsin mi?")) return;
 
   const gunYemekleri = t => acikOgunler().map(o => ogundekiTarif(t, o.anahtar));
-  const kullanim = {};                                  // bu hafta hangi yemek kaç kez seçildi
-  let makarna = 0;
-  let dun = gunYemekleri(gunEkle(durum.hafta, -1));     // önceki haftanın pazarı
-  const sonrakiPazartesi = gunYemekleri(gunEkle(durum.hafta, 7));
-  const yeni = Object.assign({}, plan);
-
-  gunler.forEach(function (t, i) {
-    const bugunku = [], gunPlani = {};
-    // Seçeneği en az olan öğünü önce doldur (ör. gece), yoksa uygun yemeği başka öğün kapabilir
-    const uygunlar = o => Object.keys(TARIFLER).filter(id => ogunUygun(TARIFLER[id], smoothieKahvalti(t, o.anahtar) ? "kahvalti" : o.anahtar));
-    for (const o of acikOgunler().filter(o => !(o.anahtar === "ogle" && ayar.toplu !== false)).sort((x, y) => uygunlar(x).length - uygunlar(y).length)) {
-      let adaylar = uygunlar(o);
-      if (!adaylar.length) continue;                    // bu öğüne uygun tarif yok: örnek plan kalır
-      adaylar = ele(adaylar, id => !yildizlar(id).some(n => n <= 2));
-      adaylar = ele(adaylar, id => makarna < 2 || !makarnaMi(id));
-      adaylar = ele(adaylar, id => !bugunku.includes(id));
-      adaylar = ele(adaylar, id => !dun.includes(id));
-      if (i === 6) adaylar = ele(adaylar, id => !sonrakiPazartesi.includes(id));
-      // Az kullanılan ve çok yıldızlı yemeğin şansı daha yüksek
-      const agirlik = adaylar.map(id => (yildizlar(id).some(n => n >= 4) ? 3 : 1) / Math.pow(1 + (kullanim[id] || 0), 3));
-      let zar = Math.random() * agirlik.reduce((a, b) => a + b, 0), sira = 0;
-      while (sira < adaylar.length - 1 && (zar -= agirlik[sira]) > 0) sira++;
-      const id = adaylar[sira];
-      gunPlani[o.anahtar] = { tarif: id, oto: true };    // oto: düğme seçti (elle seçilmedi)
-      bugunku.push(id);
-      kullanim[id] = (kullanim[id] || 0) + 1;
-      if (makarnaMi(id)) makarna++;
-    }
-    yeni[tarihAnahtari(t)] = gunPlani;
-    dun = bugunku;
+  let onceki = [];
+  for (let i = 1; i <= 7; i++) onceki = onceki.concat(gunYemekleri(gunEkle(durum.hafta, -i)));
+  const toplu = ayar.toplu !== false;
+  const sonuc = Motor.motorHafta({
+    gunler: gunler.map((t, i) => ({
+      haftaIci: gunSirasi(t) < 5,
+      ogunler: acikOgunler().filter(o => !(o.anahtar === "ogle" && toplu)).map(o => ({
+        anahtar: o.anahtar,
+        // Pazar akşamının artanı gelecek haftaya sayılır
+        kat: o.anahtar === "aksam" && toplu && i < 6 ? 2 : 1,
+        adaylar: Object.keys(TARIFLER).filter(id => ogunUygun(TARIFLER[id], smoothieKahvalti(t, o.anahtar) ? "kahvalti" : o.anahtar))
+      }))
+    })),
+    tarif: motorTarifi, yildizlar: yildizlar, evde: evdeVar, bozulur: cabukBozulur,
+    karbSinir: karbSiniri() - karbPazartesiArtani(),
+    onceki: onceki, dun: gunYemekleri(gunEkle(durum.hafta, -1)), sonraki: gunYemekleri(gunEkle(durum.hafta, 7)),
+    zar: Math.random
   });
+  const yeni = Object.assign({}, plan);
+  gunler.forEach(function (t, i) {
+    const gunPlani = {};
+    for (const o in sonuc.secim[i]) gunPlani[o] = { tarif: sonuc.secim[i][o], oto: true };  // oto: düğme seçti
+    yeni[tarihAnahtari(t)] = gunPlani;
+  });
+
+  // Pazartesi öğlesi önceki pazarın artanı olabilir; o da sınıra sayılır
+  function karbPazartesiArtani() {
+    if (!artanMi(durum.hafta, "ogle")) return 0;
+    const id = ogundekiTarif(durum.hafta, "ogle");
+    return TARIFLER[id] && Motor.karbMi(motorTarifi(id)) ? 1 : 0;
+  }
 
   if (!yaz("plan", yeni)) { balonGoster("Kaydedilemedi: iPad hafızası kapalı olabilir"); return; }
   plan = yeni;
   ciz("koru");
-  balonGoster("Hafta yenilendi");
+  balonGoster(haftaKarbSayisi(durum.hafta) > karbSiniri() ? "Hafta yenilendi; pilav/makarna sınırına uyan yeterli tarif yoktu" : "Hafta yenilendi");
 }
 
 /* =========================================================
@@ -5419,6 +5429,7 @@ function ayEkrani() {
       <button class="dugme" data-is="ara-ac">🔍 Tarif ara</button>
       <button class="dugme" data-is="ekle-ac">+ Tarif ekle</button>
       <button class="dugme" data-is="kacin-ac">⚠︎ Kaçınılacaklar</button>
+      <button class="dugme" data-is="evde-ac">🏠 Evdekiler</button>
       <button class="dugme" data-is="ayar-ac">⚙︎ Ayarlar</button>
       <button class="dugme" data-is="yedek-ac">💾 Yedek</button>
       <button class="dugme birincil" data-is="liste-ac">🛒 Alışveriş listesi</button>
@@ -5460,10 +5471,12 @@ function haftaEkrani() {
       <button class="dugme" data-is="ara-ac">🔍 Tarif ara</button>
       <button class="dugme" data-is="ekle-ac">+ Tarif ekle</button>
       <button class="dugme" data-is="kacin-ac">⚠︎ Kaçınılacaklar</button>
+      <button class="dugme" data-is="evde-ac">🏠 Evdekiler</button>
       <button class="dugme" data-is="ayar-ac">⚙︎ Ayarlar</button>
       <button class="dugme" data-is="yedek-ac">💾 Yedek</button>
       <button class="dugme birincil" data-is="liste-ac">🛒 Alışveriş listesi</button>
     </div>
+    <p class="aciklama">Pilav, makarna, hamur işi: bu hafta ${haftaKarbSayisi(bas)} öğün · sınır ${karbSiniri()}</p>
     <div class="hafta">`;
 
   for (let i = 0; i < 7; i++) {
@@ -5600,12 +5613,14 @@ function listeEkrani() {
     ? bas.getDate() + "–" + son.getDate() + " " + AY_ADLARI[bas.getMonth()]
     : bas.getDate() + " " + AY_ADLARI[bas.getMonth()] + " – " + son.getDate() + " " + AY_ADLARI[son.getMonth()];
   const sonuc = alisverisListesi(bas);
-  const kalan = sonuc.liste.filter(s => !alindiMi(haftaKey, s)).length;
+  const alinacak = sonuc.liste.filter(s => !evdeVar(s.ad));
+  const evdekiler = sonuc.liste.filter(s => evdeVar(s.ad));
+  const kalan = alinacak.filter(s => !alindiMi(haftaKey, s)).length;
 
   let html = `
     <div class="ust">
       <button class="dugme" data-is="listeden-don">‹ Takvim</button>
-      <h1>Alışveriş listesi<small>${aralik} ${son.getFullYear()} · Pazartesi–Pazar · ${kalan} / ${sonuc.liste.length} kaldı</small></h1>
+      <h1>Alışveriş listesi<small>${aralik} ${son.getFullYear()} · Pazartesi–Pazar · ${kalan} / ${alinacak.length} kaldı</small></h1>
       <button class="dugme ok" data-is="liste-onceki" aria-label="Önceki haftanın listesi">‹</button>
       <button class="dugme ok" data-is="liste-sonraki" aria-label="Sonraki haftanın listesi">›</button>
     </div>
@@ -5613,14 +5628,20 @@ function listeEkrani() {
       <p class="aciklama">Aldığın malzemeye dokun, üstü çizilir. Su listede yok. 🌿 çabuk bozulur: hafta sonuna kalacaksa sonradan almayı düşün.</p>`;
   if (sonuc.eksikTarif) html += `<div class="not">⚠︎ ${sonuc.eksikTarif} öğünün tarifi bulunamadı; malzemeleri listede yok</div>`;
   html += '<section class="kutu-bolum"><ul class="malz">';
-  sonuc.liste.forEach(function (s) {
+  alinacak.forEach(function (s) {
     const tamam = alindiMi(haftaKey, s);
     html += `<li class="alisveris-li"><button class="alisveris-satir ${tamam ? "alindi" : ""}" data-is="alindi"
         data-ad="${guvenli(s.ad)}" data-miktar="${guvenli(s.miktar)}" aria-pressed="${tamam}">
         <span class="kare">${tamam ? "✓" : ""}</span><span class="m-ad">${uyariIsareti(bulunanlar([s]))}${guvenli(s.ad)}${cabukBozulur(s.ad) ? " 🌿" : ""}</span><span class="m-miktar">${guvenli(s.miktar)}</span>
       </button></li>`;
   });
-  return html + "</ul></section></div>";
+  html += "</ul></section>";
+  if (evdekiler.length) {
+    html += `<section class="kutu-bolum"><div class="bolum-bas"><h2>Evde var · miktarı kontrol et</h2></div><ul class="malz">`;
+    for (const s of evdekiler) html += `<li><span class="m-ad">${uyariIsareti(bulunanlar([s]))}${guvenli(s.ad)}</span><span class="m-miktar">${guvenli(s.miktar)}</span></li>`;
+    html += "</ul></section>";
+  }
+  return html + "</div>";
 }
 
 // kaydirma "koru" ise sayfa en üste atlamaz (malzeme eklerken/silerken işe yarar)
@@ -5725,6 +5746,8 @@ function ayarEkrani() {
     <label class="ayar-satir">Haftada kaç kahvaltı smoothie olsun?<select data-ayar="smoothie">${[0, 1, 2, 3, 4, 5, 6, 7].map(n => `<option ${smoothieSayisi() === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
     <p class="aciklama">Sabah içeceği açıksa smoothie oraya gelir, kahvaltıya eklenmez.</p>
     <label class="ayar-satir">Akşam 2 öğünlük pişsin, ertesi öğle yensin<input type="checkbox" data-ayar="toplu" ${ayar.toplu !== false ? "checked" : ""}></label>
+    <label class="ayar-satir">Haftada en fazla pilav, makarna, hamur işi<select data-ayar="karb">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 14].map(n => `<option ${karbSiniri() === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+    <p class="aciklama">Artan öğle yemeği de sayılır. Sınır “Haftayı yenile” ile uygulanır.</p>
     ${kisiler}
     <p class="aciklama">Hedefler porsiyon hesabı eklendiğinde kullanılacak.</p>`;
 }
@@ -5738,12 +5761,46 @@ function ciz(kaydirma) {
                  : durum.ekran === "sec"   ? secEkrani()
                  : durum.ekran === "kacin" ? kacinEkrani()
                  : durum.ekran === "yedek" ? yedekEkrani()
+                 : durum.ekran === "evde"  ? evdeEkrani()
                  : durum.ekran === "ayar"  ? ayarEkrani()
                  : durum.ekran === "ara"   ? araEkrani()
                  : durum.ekran === "koy"   ? koyEkrani()
                  : tarifEkrani();
   if (durum.aranan) suz();
   if (kaydirma !== "koru") window.scrollTo(0, 0);
+}
+
+function evdeEkrani() {
+  let html = `
+    <div class="ust">
+      <button class="dugme" data-is="evde-don">‹ Takvim</button>
+      <h1>Evdekiler<small>Dolapta olanlar · yalnızca bu cihazda</small></h1>
+    </div>
+    <div class="tarif">
+      <p class="aciklama">“Haftayı yenile” bunları kullanan yemekleri öne alır. Alışveriş listesinde “Evde var” altında ayrı görünür. Bitince sil.</p>
+      <section class="kutu-bolum">
+        <div class="ekle-satiri">
+          <input data-evde placeholder="ör. kırmızı mercimek" aria-label="Evdeki malzeme" maxlength="40" autocapitalize="off" autocorrect="off" enterkeyhint="done">
+          <button class="dugme birincil" data-is="evde-ekle">Ekle</button>
+        </div>
+        <ul class="malz">`;
+  evdeListesi().forEach(function (ad, i) {
+    html += `<li><span class="m-ad">${guvenli(ad)}</span><button class="dugme sil" data-is="evde-sil" data-sira="${i}" aria-label="${guvenli(ad)} kaydını sil">✕</button></li>`;
+  });
+  if (!evdeListesi().length) html += '<li><span class="aciklama">Liste boş.</span></li>';
+  return html + "</ul></section></div>";
+}
+function evdeKaydet(liste) {
+  const yeni = { liste: liste };
+  if (!yaz("evde", yeni)) { balonGoster("Kaydedilemedi: iPad hafızası kapalı olabilir"); return; }
+  evde = yeni;
+  ciz("koru");
+}
+function evdeEkle() {
+  const ad = kutu.querySelector("[data-evde]").value.trim().toLocaleLowerCase("tr");
+  if (!sadeMetin(ad)) return;
+  if (evdeListesi().includes(ad)) { balonGoster("Zaten listede"); return; }
+  evdeKaydet(evdeListesi().concat(ad));
 }
 
 /* =========================================================
@@ -5814,6 +5871,10 @@ kutu.addEventListener("click", function (olay) {
     if (confirm("“" + kacinListesi()[sira] + "” listeden çıkarılsın mı?")) kacinKaydet(kacinListesi().filter((_, i) => i !== sira));
     return;
   }
+  if (is === "evde-ac")  { durum.donus = durum.ekran; durum.ekran = "evde"; }
+  if (is === "evde-don") durum.ekran = durum.donus;
+  if (is === "evde-ekle") { evdeEkle(); return; }
+  if (is === "evde-sil") { evdeKaydet(evdeListesi().filter((_, i) => i !== Number(d.dataset.sira))); return; }
   if (is === "ara-ac") {
     durum.aranan = "";
     durum.gun = durum.donus === "hafta" && tarihAnahtari(durum.hafta) !== tarihAnahtari(haftaBasi(new Date())) ? durum.hafta : new Date();
@@ -5832,7 +5893,10 @@ kutu.addEventListener("click", function (olay) {
     return;
   }
   if (is === "sec-ac")    { durum.aranan = ""; durum.ogun = d.dataset.ogun; durum.ekran = "sec"; }
-  if (is === "sec")       plana(d.dataset.tarif);
+  if (is === "sec") {
+    plana(d.dataset.tarif);
+    if (durum.ogun === "aksam" && artanMi(gunEkle(durum.gun, 1), "ogle")) balonGoster("Yarının öğlesi de buna göre değişti");
+  }
   if (is === "tarif-sil") { eklenenSil(durum.tarif); return; }
   if (is === "gun-ac") {
     const [y, a, g] = d.dataset.tarih.split("-").map(Number);
@@ -5946,6 +6010,7 @@ kutu.addEventListener("change", function (olay) {
 // Klavyedeki "Bitti / Enter" de ekler
 kutu.addEventListener("keydown", function (olay) {
   if (olay.key === "Enter" && olay.target.dataset.kacin !== undefined) { olay.preventDefault(); kacinEkle(); }
+  if (olay.key === "Enter" && olay.target.dataset.evde !== undefined) { olay.preventDefault(); evdeEkle(); }
 });
 
 let balonZamani;
