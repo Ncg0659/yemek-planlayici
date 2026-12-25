@@ -5108,7 +5108,7 @@ function alisverisListesi(pazartesi) {
 function cabukBozulur(ad) {
   const a = kimlikYap(ad);
   if (/kuru|konserve|tozu|salca/.test(a)) return false;
-  return /marul|roka|ispanak|maydanoz|dereotu|taze|semizotu|tere|mantar|cilek|frambuaz|avokado|domates|salatalik|sut$/.test(a);
+  return /marul|roka|ispanak|maydanoz|dereotu|taze|semizotu|tere(?!yagi)|mantar|cilek|frambuaz|avokado|domates|salatalik|sut$/.test(a);
 }
 function sonrakiHafta() { return gunEkle(haftaBasi(new Date()), 7); }
 
