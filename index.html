@@ -217,6 +217,9 @@
     .tarif-detay > .bol-yapilis { grid-column: 2; }
   }
   .dugme.ogun-sec { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .tarif.gun-besin, .gun-besin { max-width: 860px; }
+  /* yatayda bütün öğünler tek sırada */
+  @media (min-width: 1000px) { .mini-liste { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; gap: 10px; } }
   .taze { color: #4E7A4A; }
   .yildiz { display: inline-flex; align-items: center; justify-content: center; }
   .yildiz svg { width: 32px; height: 32px; }
