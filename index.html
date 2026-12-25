@@ -5376,6 +5376,7 @@ function ayEkrani() {
       <button class="dugme" data-is="ara-ac">🔍 Tarif ara</button>
       <button class="dugme" data-is="ekle-ac">+ Tarif ekle</button>
       <button class="dugme" data-is="kacin-ac">⚠︎ Kaçınılacaklar</button>
+      <button class="dugme" data-is="yedek-ac">💾 Yedek</button>
       <button class="dugme birincil" data-is="liste-ac">🛒 Alışveriş listesi</button>
     </div>
     <div class="ay">${GUN_ADLARI.map(g => `<div class="ay-baslik">${KISA_GUN[GUN_ADLARI.indexOf(g)]}</div>`).join("")}`;
@@ -5415,6 +5416,7 @@ function haftaEkrani() {
       <button class="dugme" data-is="ara-ac">🔍 Tarif ara</button>
       <button class="dugme" data-is="ekle-ac">+ Tarif ekle</button>
       <button class="dugme" data-is="kacin-ac">⚠︎ Kaçınılacaklar</button>
+      <button class="dugme" data-is="yedek-ac">💾 Yedek</button>
       <button class="dugme birincil" data-is="liste-ac">🛒 Alışveriş listesi</button>
     </div>
     <div class="hafta">`;
@@ -5574,6 +5576,83 @@ function listeEkrani() {
 }
 
 // kaydirma "koru" ise sayfa en üste atlamaz (malzeme eklerken/silerken işe yarar)
+/* =========================================================
+   YEDEK ALMA VE GERİ YÜKLEME
+   Bütün kayıtlar tek bir dosyaya yazılır; o dosyadan aynen geri yüklenir.
+   ========================================================= */
+function yedekMetni() {
+  const kayitlar = {};
+  for (const ad in ANAHTAR) kayitlar[ANAHTAR[ad]] = localStorage.getItem(ANAHTAR[ad]);
+  return JSON.stringify({ uygulama: "yemek-planlayici", tarih: new Date().toISOString(), kayitlar: kayitlar }, null, 1);
+}
+// Dosyayı inceler; bizim yedeğimiz değilse ya da bozuksa null döner
+function yedekCoz(metin) {
+  try {
+    const y = JSON.parse(metin);
+    if (!y || y.uygulama !== "yemek-planlayici" || !y.kayitlar) return null;
+    for (const ad in ANAHTAR) {
+      const v = y.kayitlar[ANAHTAR[ad]];
+      if (v === null || v === undefined) continue;
+      const veri = JSON.parse(v);
+      if (!veri || typeof veri !== "object" || Array.isArray(veri)) return null;
+    }
+    return y;
+  } catch (hata) { return null; }
+}
+function kayitlariKoy(kayitlar) {
+  for (const ad in ANAHTAR) {
+    const v = kayitlar[ANAHTAR[ad]];
+    if (v === null || v === undefined) localStorage.removeItem(ANAHTAR[ad]);
+    else localStorage.setItem(ANAHTAR[ad], v);
+  }
+}
+function yedekYukle(dosya) {
+  const okuyucu = new FileReader();
+  okuyucu.onload = function () {
+    const y = yedekCoz(okuyucu.result);
+    if (!y) { balonGoster("Bu dosya bir yemek planlayıcı yedeği değil"); return; }
+    const gun = new Date(y.tarih).toLocaleDateString("tr-TR");
+    if (!confirm(gun + " tarihli yedek yüklensin mi? iPad'deki şu anki kayıtların yerine geçer.")) return;
+    const onceki = JSON.parse(yedekMetni()).kayitlar;
+    try { kayitlariKoy(y.kayitlar); }
+    catch (hata) {
+      try { kayitlariKoy(onceki); } catch (h) {}
+      balonGoster("Yedek yüklenemedi, kayıtların değişmedi");
+      return;
+    }
+    location.reload();
+  };
+  okuyucu.readAsText(dosya);
+}
+// iPad'de paylaş menüsünü açar ("Dosyalar'a Kaydet"); olmazsa dosyayı indirir
+function yedekAl() {
+  const ad = "yemek-yedek-" + tarihAnahtari(new Date()) + ".json";
+  const metin = yedekMetni();
+  const indir = function () {
+    const bag = document.createElement("a");
+    bag.href = URL.createObjectURL(new Blob([metin], { type: "application/json" }));
+    bag.download = ad;
+    document.body.appendChild(bag);
+    bag.click();
+    bag.remove();
+    setTimeout(() => URL.revokeObjectURL(bag.href), 10000);
+  };
+  const dosya = new File([metin], ad, { type: "application/json" });
+  if (navigator.canShare && navigator.canShare({ files: [dosya] }))
+    navigator.share({ files: [dosya] }).catch(h => { if (h.name !== "AbortError") indir(); });
+  else indir();
+}
+function yedekEkrani() {
+  return `
+    <div class="ust">
+      <button class="dugme" data-is="yedek-don">‹ Takvim</button>
+      <h1>Yedek<small>Planın, tariflerin, puanların ve notların</small></h1>
+    </div>
+    <p>“Yedek al” deyince açılan menüden <b>Dosyalar'a Kaydet</b>'i seç.</p>
+    <p><button class="dugme birincil" data-is="yedek-al">💾 Yedek al</button></p>
+    <p><label class="dugme">📂 Yedekten yükle<input type="file" accept=".json,application/json" data-yedek hidden></label></p>`;
+}
+
 function ciz(kaydirma) {
   kutu.innerHTML = durum.ekran === "ay"    ? ayEkrani()
                  : durum.ekran === "hafta" ? haftaEkrani()
@@ -5582,6 +5661,7 @@ function ciz(kaydirma) {
                  : durum.ekran === "ekle"  ? ekleEkrani()
                  : durum.ekran === "sec"   ? secEkrani()
                  : durum.ekran === "kacin" ? kacinEkrani()
+                 : durum.ekran === "yedek" ? yedekEkrani()
                  : durum.ekran === "ara"   ? araEkrani()
                  : durum.ekran === "koy"   ? koyEkrani()
                  : tarifEkrani();
@@ -5615,6 +5695,9 @@ kutu.addEventListener("click", function (olay) {
     durum.ekran = "hafta";
   }
   if (is === "yenile") { haftayiYenile(); return; }
+  if (is === "yedek-al")  { yedekAl(); return; }
+  if (is === "yedek-ac")  { durum.donus = durum.ekran; durum.ekran = "yedek"; }
+  if (is === "yedek-don") durum.ekran = durum.donus;
   if (is === "liste-ac" || is === "ekle-ac" || is === "kacin-ac" || is === "ara-ac") durum.donus = durum.ekran;
   if (is === "liste-ac") {
     durum.listeHafta = sonrakiHafta();
@@ -5761,6 +5844,13 @@ kutu.addEventListener("input", function (olay) {
   if (g.dataset.alan === undefined) return;
   const satir = durum.taslak[Number(g.dataset.satir)];
   if (satir) satir[g.dataset.alan] = g.value;
+});
+
+kutu.addEventListener("change", function (olay) {
+  const g = olay.target;
+  if (g.dataset.yedek === undefined || !g.files[0]) return;
+  yedekYukle(g.files[0]);
+  g.value = "";
 });
 
 // Klavyedeki "Bitti / Enter" de ekler
