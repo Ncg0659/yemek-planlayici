@@ -204,6 +204,29 @@
   .besin th:first-child { text-align: left; }
   .gun-besin { max-width: 760px; margin-top: 14px; }
   @media (min-width: 1000px) { .balon, .alt-cubuk { bottom: calc(20px + env(safe-area-inset-bottom)); } }
+  /* ---------- KALAN EKRANLAR ---------- */
+  .tarif { max-width: 980px; grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .tarif h2, .kutu-bolum h2 { font-size: 20px; }
+  .kutu-bolum, .ara-kutu, .tarih-kutu { background: var(--kart); }
+  .malz.iki { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); column-gap: 32px; align-content: start; }
+  .malz.iki li:first-child { border-top: 1px solid var(--cizgi); }
+  @media (min-width: 1000px) {
+    .tarif-detay { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; }
+    .tarif-detay > * { grid-column: 1 / -1; }
+    .tarif-detay > .bol-malz { grid-column: 1; }
+    .tarif-detay > .bol-yapilis { grid-column: 2; }
+  }
+  .dugme.ogun-sec { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .taze { color: #4E7A4A; }
+  .yildiz { display: inline-flex; align-items: center; justify-content: center; }
+  .yildiz svg { width: 32px; height: 32px; }
+  .yildiz.dolu svg { fill: currentColor; }
+  .ayarlar { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 980px; align-items: start; }
+  .ayarlar > .bol-ogun, .ayarlar > p { grid-column: 1 / -1; }
+  .ayarlar h2 { margin: 0 0 8px; }
+  .ayarlar .ayar-satir { max-width: 600px; }
+  .ayarlar input[type=number], .ayarlar select { border: 1px solid var(--cizgi); border-radius: var(--r); background: var(--zemin); color: var(--yazi); }
+  @media (max-width: 999px) { .ayarlar input[type=number] { width: 100px; } }
 </style>
 </head>
 <body>
@@ -381,7 +404,7 @@ function ogunEtiketi(tarih, ogunAnahtari) {
   return ikiOgunluk(tarih, ogunAnahtari) ? "×2 " : "";
 }
 function tarifAdi(id) {
-  return TARIFLER[id] ? TARIFLER[id].ad : id ? "⚠︎ Tarif bulunamadı" : "Menü yok";
+  return TARIFLER[id] ? TARIFLER[id].ad : id ? "Tarif bulunamadı" : "Menü yok";
 }
 
 // Tarifin kaynağı varsa küçük rozet: "Jamie Oliver esintili"
@@ -397,6 +420,11 @@ const IKONLAR = {
   ev: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   ayar: '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
   yedek: '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
+  kalem: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+  kapat: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', tik: '<path d="M20 6 9 17l-5-5"/>',
+  yaprak: '<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6"/>',
+  yildiz: '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z"/>',
+  yukle: '<path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
   sol: '<path d="m15 18-6-6 6-6"/>', sag: '<path d="m9 18 6-6-6-6"/>',
   karistir: '<path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/>',
   artan: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>'
@@ -531,10 +559,10 @@ function suz() {
 function araEkrani() {
   let html = `
     <div class="ust">
-      <button class="dugme" data-is="ara-don">‹ Takvim</button>
+      <button class="dugme" data-is="ara-don">${ikon("sol")} Takvim</button>
       <h1>Tarif ara<small>Bir tarife dokun, gününü ve öğününü seç</small></h1>
     </div>
-    <div class="tarif">${aramaKutusu()}<section class="kutu-bolum"><ul class="malz">`;
+    <div class="tarif">${aramaKutusu()}<section class="kutu-bolum"><ul class="malz iki">`;
   for (const id of Object.keys(TARIFLER).sort((a, b) => TARIFLER[a].ad.localeCompare(TARIFLER[b].ad, "tr"))) {
     html += `<li class="alisveris-li" data-metin="${araMetni(id)}"><button class="secenek" data-is="koy-ac" data-tarif="${id}"><span>${uyariIsareti(ogunUyarisi(id, "", ""))}${guvenli(TARIFLER[id].ad)} ${kaynakRozeti(TARIFLER[id])}</span><small>${guvenli(TARIFLER[id].ogun)}</small></button></li>`;
   }
@@ -547,11 +575,11 @@ function koyEkrani() {
   const uyarilar = ogunUyarisi(id, "", "");
   let html = `
     <div class="ust">
-      <button class="dugme" data-is="koy-don">‹ Arama</button>
+      <button class="dugme" data-is="koy-don">${ikon("sol")} Arama</button>
       <h1>${guvenli(t.ad)}<small>Hangi güne ve öğüne koyalım?</small></h1>
     </div>
     <div class="tarif">
-      ${uyarilar.length ? `<div class="uyari-kutu">⚠︎ Kaçınılacaklar listendeki malzeme var: ${guvenli(uyarilar.join(", "))}</div>` : ""}
+      ${uyarilar.length ? `<div class="uyari-kutu">${ikon("uyari")} Kaçınılacaklar listendeki malzeme var: ${guvenli(uyarilar.join(", "))}</div>` : ""}
       <section class="kutu-bolum">
         <input class="tarih-kutu" type="date" data-koy-tarih value="${gunKey}" aria-label="Gün">
         <p class="aciklama">${GUN_ADLARI[gunSirasi(durum.gun)]}, ${durum.gun.getDate()} ${AY_ADLARI[durum.gun.getMonth()]}. Öğüne dokununca oradaki yemeğin yerine geçer.</p>`;
@@ -569,8 +597,8 @@ function kacinEkrani() {
   const liste = kacinListesi();
   let html = `
     <div class="ust">
-      <button class="dugme" data-is="kacin-don">‹ Takvim</button>
-      <h1>Kaçınılacaklar<small>Bu malzemeleri içeren tariflerde ⚠︎ çıkar</small></h1>
+      <button class="dugme" data-is="kacin-don">${ikon("sol")} Takvim</button>
+      <h1>Kaçınılacaklar<small>Bu malzemeleri içeren tariflerde ${ikon("uyari")} çıkar</small></h1>
     </div>
     <div class="tarif">
       <section class="kutu-bolum">
@@ -583,7 +611,7 @@ function kacinEkrani() {
   liste.forEach(function (k, i) {
     const sayi = Object.keys(TARIFLER).filter(id => etkinMalzemeler(id, "", "").liste.some(m => malzemeUyar(m.ad, k))).length;
     html += `<li><span class="m-ad">${guvenli(k)}</span><span class="m-miktar">${sayi} tarifte</span>
-      <button class="dugme sil" data-is="kacin-sil" data-sira="${i}" aria-label="${guvenli(k)} kaydını sil">✕</button></li>`;
+      <button class="dugme sil" data-is="kacin-sil" data-sira="${i}" aria-label="${guvenli(k)} kaydını sil">${ikon("kapat")}</button></li>`;
   });
   if (!liste.length) html += '<li><span class="aciklama">Liste boş.</span></li>';
   return html + "</ul></section></div>";
@@ -677,7 +705,7 @@ function puanBolumu(id) {
     let yildizlar = "";
     for (let n = 1; n <= 5; n++) {
       yildizlar += `<button class="yildiz ${n <= p.yildiz ? "dolu" : ""}" data-is="yildiz" data-kisi="${k.anahtar}"
-        data-deger="${n}" aria-label="${n} yıldız" aria-pressed="${n === p.yildiz}">★</button>`;
+        data-deger="${n}" aria-label="${n} yıldız" aria-pressed="${n === p.yildiz}">${ikon("yildiz")}</button>`;
     }
     html += `
       <div class="kisi">
@@ -787,7 +815,7 @@ function ekleEkrani() {
   const o = durum.onizleme;
   let html = `
     <div class="ust">
-      <button class="dugme" data-is="ekle-don">‹ Takvim</button>
+      <button class="dugme" data-is="ekle-don">${ikon("sol")} Takvim</button>
       <h1>Tarif ekle<small>ChatGPT ya da Claude'dan kopyaladığın tarifi yapıştır</small></h1>
     </div>
     <div class="tarif">
@@ -797,12 +825,12 @@ function ekleEkrani() {
           placeholder="TARİF: Domatesli Makarna&#10;ÖĞÜN: AKŞAM&#10;SÜRE: 20 dakika&#10;MALZEMELER:&#10;- makarna | 200 | g&#10;- domates | 3 | adet&#10;YAPILIŞI:&#10;1. Makarnayı haşla.">${guvenli(durum.metin)}</textarea>
         <button class="dugme tam" data-is="kontrol">Kontrol et</button>
       </section>`;
-  if (o && o.hatalar.length) html += o.hatalar.map(h => `<div class="hata">⚠︎ ${guvenli(h)}</div>`).join("");
+  if (o && o.hatalar.length) html += o.hatalar.map(h => `<div class="hata">${ikon("uyari")} ${guvenli(h)}</div>`).join("");
   else if (o) {
     for (const t of o.tarifler) {
       html += `<section class="kutu-bolum"><div class="bolum-bas"><h2>${guvenli(t.ad)}</h2>${kaynakRozeti(t)}</div>
         <p class="aciklama">${t.malzemeler.length} malzeme · ${t.yapilis.length} adım${ek[kimlikYap(t.ad)] ? " · daha önce eklediğin tarif güncellenecek" : ""}</p>
-        ${bulunanlar(t.malzemeler).length ? `<div class="uyari-kutu">⚠︎ Kaçınılacaklar listendeki malzeme var: ${guvenli(bulunanlar(t.malzemeler).join(", "))}</div>` : ""}
+        ${bulunanlar(t.malzemeler).length ? `<div class="uyari-kutu">${ikon("uyari")} Kaçınılacaklar listendeki malzeme var: ${guvenli(bulunanlar(t.malzemeler).join(", "))}</div>` : ""}
         <ul class="malz">${t.malzemeler.map(m => `<li><span class="m-ad">${uyariIsareti(bulunanlar([m]))}${guvenli(m.ad)}</span><span class="m-miktar">${guvenli(miktarYaz(m))}</span></li>`).join("")}</ul></section>`;
     }
     html += `<button class="dugme birincil" data-is="ekle-kaydet">Kaydet (${o.tarifler.length} tarif)</button>`;
@@ -818,14 +846,14 @@ function secEkrani() {
   const idler = Object.keys(TARIFLER).sort((a, b) => (ogunUygun(TARIFLER[b], durum.ogun) - ogunUygun(TARIFLER[a], durum.ogun)) || (!!ek[b] - !!ek[a]) || TARIFLER[a].ad.localeCompare(TARIFLER[b].ad, "tr"));
   let html = `
     <div class="ust">
-      <button class="dugme" data-is="gune-don">‹ Gün</button>
+      <button class="dugme" data-is="gune-don">${ikon("sol")} Gün</button>
       <h1>Yemek seç<small>${GUN_ADLARI[gunSirasi(durum.gun)]}, ${durum.gun.getDate()} ${AY_ADLARI[durum.gun.getMonth()]} · ${ogun.ad} ${ogun.saat}</small></h1>
     </div>
     <div class="tarif">`;
   if (plan[gunKey] && plan[gunKey][durum.ogun]) html += `<button class="dugme geri-al" data-is="sec" data-tarif="">Hazır menüye dön</button>`;
-  html += aramaKutusu() + '<section class="kutu-bolum"><ul class="malz">';
+  html += aramaKutusu() + '<section class="kutu-bolum"><ul class="malz iki">';
   for (const id of idler) {
-    const bilgi = [id === secili ? "✓ seçili" : "", ek[id] ? "eklediğin" : "", TARIFLER[id].ogun].filter(Boolean).join(" · ");
+    const bilgi = [id === secili ? "seçili" : "", ek[id] ? "eklediğin" : "", TARIFLER[id].ogun].filter(Boolean).join(" · ");
     html += `<li class="alisveris-li" data-metin="${araMetni(id)}"><button class="secenek" data-is="sec" data-tarif="${id}"><span>${uyariIsareti(ogunUyarisi(id, gunKey, durum.ogun))}${guvenli(TARIFLER[id].ad)} ${kaynakRozeti(TARIFLER[id])}</span><small>${guvenli(bilgi)}</small></button></li>`;
   }
   return html + "</ul></section></div>";
@@ -1074,14 +1102,14 @@ function gunBesini(t) {
   }
   if (!sayilan) return "";
   return `<section class="kutu-bolum gun-besin"><div class="bolum-bas"><h2>Günün toplamı · tahmini</h2></div>${besinTablosu(toplam)}
-    ${eksik ? `<p class="aciklama">⚠︎ Eksik veri: ${eksik} öğünün değeri toplamda yok.</p>` : ""}
+    ${eksik ? `<p class="aciklama">${ikon("uyari")} Eksik veri: ${eksik} öğünün değeri toplamda yok.</p>` : ""}
     ${degisen ? '<p class="aciklama">Malzemesi değiştirilen yemekler özgün tarife göre sayıldı.</p>' : ""}</section>`;
 }
 function porsiyonBolumu(tarif, degisti) {
   if (!tarif.besin) return "";
   return `<section class="kutu-bolum"><div class="bolum-bas"><h2>Bir öğünlük pay · tahmini</h2></div>${besinTablosu(tarif.besin)}
     ${KISILER.map(k => `<p class="aciklama"><b>${kisiAdiYaz(k)}:</b> ${tarif.paylar[k.anahtar].map(m => guvenli(miktarYaz(m) + " " + m.ad)).join(" · ")}</p>`).join("")}
-    ${degisti ? '<p class="aciklama">⚠︎ Malzemeleri değiştirdin; bu bölüm özgün tarife göre.</p>' : ""}</section>`;
+    ${degisti ? `<p class="aciklama">${ikon("uyari")} Malzemeleri değiştirdin; bu bölüm özgün tarife göre.</p>` : ""}</section>`;
 }
 
 function tarifEkrani() {
@@ -1092,10 +1120,10 @@ function tarifEkrani() {
   const alt = [ogun.ad + " · " + ogun.saat, tarif.sure].filter(Boolean).join(" · ");
 
   let rozet = "";
-  if (etkin.kaynak === "gun") rozet = `<div class="not">✎ Bu güne özel değişiklik var</div>`;
-  if (etkin.kaynak === "hep") rozet = `<div class="not">✎ Bu tarifin malzemeleri değiştirilmiş</div>`;
+  if (etkin.kaynak === "gun") rozet = `<div class="not">${ikon("kalem")} Bu güne özel değişiklik var</div>`;
+  if (etkin.kaynak === "hep") rozet = `<div class="not">${ikon("kalem")} Bu tarifin malzemeleri değiştirilmiş</div>`;
   const kat = pisirmeKati(durum.gun, durum.ogun);
-  if (artanMi(durum.gun, durum.ogun)) rozet += `<div class="not">♻︎ Dün akşamdan kaldı: yeniden pişirmene gerek yok</div>`;
+  if (artanMi(durum.gun, durum.ogun)) rozet += `<div class="not">${ikon("artan")} Dün akşamdan kaldı: yeniden pişirmene gerek yok</div>`;
   if (!durum.duzen) {
     const kac = ikiOgunluk(durum.gun, durum.ogun) ? "bugün akşam ve yarın öğle için" : "bir öğün için";
     rozet += `<div class="not">Malzemeler iki kişiye, ${kac} hesaplandı</div>`;
@@ -1103,17 +1131,17 @@ function tarifEkrani() {
 
   let html = `
     <div class="ust">
-      <button class="dugme" data-is="gune-don">‹ Gün</button>
+      <button class="dugme" data-is="gune-don">${ikon("sol")} Gün</button>
       <h1>${guvenli(tarif.ad)}<small>${guvenli(alt)}</small></h1>
     </div>
-    <div class="tarif">${kaynakRozeti(tarif) ? `<div>${kaynakRozeti(tarif)}</div>` : ""}${rozet}
-      <section class="kutu-bolum">
+    <div class="tarif ${durum.duzen ? "" : "tarif-detay"}">${kaynakRozeti(tarif) ? `<div>${kaynakRozeti(tarif)}</div>` : ""}${rozet}
+      <section class="kutu-bolum bol-malz">
         <div class="bolum-bas"><h2>Malzemeler</h2>`;
-  if (!durum.duzen) html += '<button class="dugme kucuk" data-is="duzenle">✎ Düzenle</button>';
+  if (!durum.duzen) html += `<button class="dugme kucuk" data-is="duzenle">${ikon("kalem")} Düzenle</button>`;
   html += "</div>";
 
   const uyarilar = durum.duzen ? [] : bulunanlar(etkin.liste);
-  if (uyarilar.length) html += `<div class="uyari-kutu">⚠︎ Kaçınılacaklar listendeki malzeme var: ${guvenli(uyarilar.join(", "))}</div>`;
+  if (uyarilar.length) html += `<div class="uyari-kutu">${ikon("uyari")} Kaçınılacaklar listendeki malzeme var: ${guvenli(uyarilar.join(", "))}</div>`;
 
   if (durum.duzen) {
     // DÜZENLEME: her malzeme için ad, miktar, birim kutusu ve silme düğmesi
@@ -1124,10 +1152,10 @@ function tarifEkrani() {
           <input data-alan="ad" data-satir="${i}" value="${guvenli(m.ad)}" placeholder="Malzeme" aria-label="Malzeme adı">
           <input data-alan="miktar" data-satir="${i}" value="${guvenli(m.miktar)}" placeholder="Miktar" inputmode="decimal" aria-label="Miktar">
           <input data-alan="birim" data-satir="${i}" value="${guvenli(m.birim)}" placeholder="Birim" aria-label="Birim">
-          <button class="dugme sil" data-is="satir-sil" data-satir="${i}" aria-label="Malzemeyi sil">✕</button>
+          <button class="dugme sil" data-is="satir-sil" data-satir="${i}" aria-label="Malzemeyi sil">${ikon("kapat")}</button>
         </div>`;
     });
-    html += '</div><button class="dugme ekle" data-is="satir-ekle">+ Malzeme ekle</button>';
+    html += `</div><button class="dugme ekle" data-is="satir-ekle">${ikon("arti")} Malzeme ekle</button>`;
   } else {
     // NORMAL GÖRÜNÜM
     html += '<ul class="malz">';
@@ -1138,7 +1166,7 @@ function tarifEkrani() {
   }
   html += "</section>";
 
-  html += '<section class="kutu-bolum"><div class="bolum-bas"><h2>Yapılışı</h2></div><ol class="adimlar">';
+  html += '<section class="kutu-bolum bol-yapilis"><div class="bolum-bas"><h2>Yapılışı</h2></div><ol class="adimlar">';
   tarif.yapilis.forEach(function (a) { html += "<li>" + guvenli(a) + "</li>"; });
   html += "</ol></section>";
   if (!durum.duzen) html += porsiyonBolumu(tarif, etkin.kaynak !== "orijinal") + puanBolumu(id);
@@ -1171,20 +1199,20 @@ function listeEkrani() {
 
   let html = `
     <div class="ust">
-      <button class="dugme" data-is="listeden-don">‹ Takvim</button>
+      <button class="dugme" data-is="listeden-don">${ikon("sol")} Takvim</button>
       <h1>Alışveriş listesi<small>${aralik} ${son.getFullYear()} · Pazartesi–Pazar · ${kalan} / ${alinacak.length} kaldı</small></h1>
-      <button class="dugme ok" data-is="liste-onceki" aria-label="Önceki haftanın listesi">‹</button>
-      <button class="dugme ok" data-is="liste-sonraki" aria-label="Sonraki haftanın listesi">›</button>
+      <button class="dugme ok" data-is="liste-onceki" aria-label="Önceki haftanın listesi">${ikon("sol")}</button>
+      <button class="dugme ok" data-is="liste-sonraki" aria-label="Sonraki haftanın listesi">${ikon("sag")}</button>
     </div>
     <div class="tarif">
-      <p class="aciklama">Aldığın malzemeye dokun, üstü çizilir. Su listede yok. 🌿 çabuk bozulur: hafta sonuna kalacaksa sonradan almayı düşün.</p>`;
-  if (sonuc.eksikTarif) html += `<div class="not">⚠︎ ${sonuc.eksikTarif} öğünün tarifi bulunamadı; malzemeleri listede yok</div>`;
-  html += '<section class="kutu-bolum"><ul class="malz">';
+      <p class="aciklama">Aldığın malzemeye dokun, üstü çizilir. Su listede yok. ${ikon("yaprak")} çabuk bozulur: hafta sonuna kalacaksa sonradan almayı düşün.</p>`;
+  if (sonuc.eksikTarif) html += `<div class="not">${ikon("uyari")} ${sonuc.eksikTarif} öğünün tarifi bulunamadı; malzemeleri listede yok</div>`;
+  html += '<section class="kutu-bolum"><ul class="malz iki">';
   alinacak.forEach(function (s) {
     const tamam = alindiMi(haftaKey, s);
     html += `<li class="alisveris-li"><button class="alisveris-satir ${tamam ? "alindi" : ""}" data-is="alindi"
         data-ad="${guvenli(s.ad)}" data-miktar="${guvenli(s.miktar)}" aria-pressed="${tamam}">
-        <span class="kare">${tamam ? "✓" : ""}</span><span class="m-ad">${uyariIsareti(bulunanlar([s]))}${guvenli(s.ad)}${cabukBozulur(s.ad) ? " 🌿" : ""}</span><span class="m-miktar">${guvenli(s.miktar)}</span>
+        <span class="kare">${tamam ? ikon("tik") : ""}</span><span class="m-ad">${uyariIsareti(bulunanlar([s]))}${guvenli(s.ad)}${cabukBozulur(s.ad) ? ` <span class="taze" role="img" aria-label="çabuk bozulur">${ikon("yaprak")}</span>` : ""}</span><span class="m-miktar">${guvenli(s.miktar)}</span>
       </button></li>`;
   });
   html += "</ul></section>";
@@ -1267,12 +1295,14 @@ function yedekAl() {
 function yedekEkrani() {
   return `
     <div class="ust">
-      <button class="dugme" data-is="yedek-don">‹ Takvim</button>
+      <button class="dugme" data-is="yedek-don">${ikon("sol")} Takvim</button>
       <h1>Yedek<small>Planın, tariflerin, puanların ve notların</small></h1>
     </div>
+    <div class="tarif"><section class="kutu-bolum">
     <p>“Yedek al” deyince açılan menüden <b>Dosyalar'a Kaydet</b>'i seç.</p>
-    <p><button class="dugme birincil" data-is="yedek-al">💾 Yedek al</button></p>
-    <p><label class="dugme">📂 Yedekten yükle<input type="file" accept=".json,application/json" data-yedek hidden></label></p>`;
+    <p><button class="dugme birincil" data-is="yedek-al">${ikon("yedek")} Yedek al</button></p>
+    <p><label class="dugme">${ikon("yukle")} Yedekten yükle<input type="file" accept=".json,application/json" data-yedek hidden></label></p>
+    </section></div>`;
 }
 
 /* AYARLAR VE PROFİL: hepsi yalnızca bu cihazda saklanır */
@@ -1282,16 +1312,16 @@ const HAREKET = ["Az hareketli", "Orta hareketli", "Çok hareketli"];
 function ayarEkrani() {
   const kisiler = KISILER.map(function (k, i) {
     const p = profil[k.anahtar] || {};
-    return `<h2>${guvenli(isim[k.anahtar] || (i + 1) + ". kişi")}</h2>
+    return `<section class="kutu-bolum"><h2>${guvenli(isim[k.anahtar] || (i + 1) + ". kişi")}</h2>
       ${PROFIL_ALANLARI.map(([alan, ad]) => `<label class="ayar-satir">${ad}<input type="number" inputmode="decimal" min="0" data-profil="${k.anahtar}" data-ozellik="${alan}" value="${guvenli(p[alan] || "")}"></label>`).join("")}
-      <label class="ayar-satir">Hareket düzeyi<select data-profil="${k.anahtar}" data-ozellik="hareket"><option value="">Seç</option>${HAREKET.map(h => `<option ${p.hareket === h ? "selected" : ""}>${h}</option>`).join("")}</select></label>`;
+      <label class="ayar-satir">Hareket düzeyi<select data-profil="${k.anahtar}" data-ozellik="hareket"><option value="">Seç</option>${HAREKET.map(h => `<option ${p.hareket === h ? "selected" : ""}>${h}</option>`).join("")}</select></label></section>`;
   }).join("");
   return `
     <div class="ust">
-      <button class="dugme" data-is="ayar-don">‹ Takvim</button>
+      <button class="dugme" data-is="ayar-don">${ikon("sol")} Takvim</button>
       <h1>Ayarlar<small>Öğünler ve profil · yalnızca bu cihazda</small></h1>
     </div>
-    <h2>Öğünler</h2>
+    <div class="ayarlar"><section class="kutu-bolum bol-ogun"><h2>Öğünler</h2>
     <p>Kahvaltı, öğle, ara öğün ve akşam her zaman açık.</p>
     <label class="ayar-satir">Sabah içeceği (08:00)<input type="checkbox" data-ayar="sabah" ${ayar.sabah ? "checked" : ""}></label>
     <label class="ayar-satir">Gece öğünü (21:30)<input type="checkbox" data-ayar="gece" ${ayar.gece ? "checked" : ""}></label>
@@ -1299,9 +1329,9 @@ function ayarEkrani() {
     <p class="aciklama">Sabah içeceği açıksa smoothie oraya gelir, kahvaltıya eklenmez.</p>
     <label class="ayar-satir">Akşam 2 öğünlük pişsin, ertesi öğle yensin<input type="checkbox" data-ayar="toplu" ${ayar.toplu !== false ? "checked" : ""}></label>
     <label class="ayar-satir">Haftada en fazla pilav, makarna, hamur işi<select data-ayar="karb">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 14].map(n => `<option ${karbSiniri() === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-    <p class="aciklama">Artan öğle yemeği de sayılır. Sınır “Haftayı yenile” ile uygulanır.</p>
+    <p class="aciklama">Artan öğle yemeği de sayılır. Sınır “Haftayı yenile” ile uygulanır.</p></section>
     ${kisiler}
-    <p class="aciklama">Hedefler porsiyon hesabı eklendiğinde kullanılacak.</p>`;
+    <p class="aciklama">Hedefler porsiyon hesabı eklendiğinde kullanılacak.</p></div>`;
 }
 
 function ciz(kaydirma) {
@@ -1325,7 +1355,7 @@ function ciz(kaydirma) {
 function evdeEkrani() {
   let html = `
     <div class="ust">
-      <button class="dugme" data-is="evde-don">‹ Takvim</button>
+      <button class="dugme" data-is="evde-don">${ikon("sol")} Takvim</button>
       <h1>Evdekiler<small>Dolapta olanlar · yalnızca bu cihazda</small></h1>
     </div>
     <div class="tarif">
@@ -1337,7 +1367,7 @@ function evdeEkrani() {
         </div>
         <ul class="malz">`;
   evdeListesi().forEach(function (ad, i) {
-    html += `<li><span class="m-ad">${guvenli(ad)}</span><button class="dugme sil" data-is="evde-sil" data-sira="${i}" aria-label="${guvenli(ad)} kaydını sil">✕</button></li>`;
+    html += `<li><span class="m-ad">${guvenli(ad)}</span><button class="dugme sil" data-is="evde-sil" data-sira="${i}" aria-label="${guvenli(ad)} kaydını sil">${ikon("kapat")}</button></li>`;
   });
   if (!evdeListesi().length) html += '<li><span class="aciklama">Liste boş.</span></li>';
   return html + "</ul></section></div>";
