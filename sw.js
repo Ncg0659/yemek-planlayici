@@ -1,9 +1,11 @@
 /* SERVICE WORKER: uygulamanın internetsiz çalışmasını sağlar.
    İlk açılışta dosyaları iPad'e kopyalar (önbellek), sonra oradan açar.
    Uygulamayı güncellediğimizde SURUM'ü bir artırırız. Böylece iPad yeni dosyaları alır. */
-const SURUM = "yemek-v20";
+const SURUM = "yemek-v21";
 const DOSYALAR = ["./", "./index.html", "./motor.js", "./menu.js", "./manifest.json",
-                  "./apple-touch-icon.png", "./icon-192.png", "./icon-512.png"];
+                  "./apple-touch-icon.png", "./icon-192.png", "./icon-512.png",
+                  "./fontlar/fraunces-latin-wght-normal.woff2", "./fontlar/fraunces-latin-ext-wght-normal.woff2",
+                  "./fontlar/inter-latin-wght-normal.woff2", "./fontlar/inter-latin-ext-wght-normal.woff2"];
 
 // Kurulum: dosyaları önbelleğe koy
 self.addEventListener("install", olay => {
